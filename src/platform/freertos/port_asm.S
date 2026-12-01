@@ -25,8 +25,8 @@
 .global vPortYield
 
 // Imports
-.global intc_irq
-.global intc_fiq
+.global port_irq
+.global port_fiq
 .global bk_trap_swi
 .global bk_trap_udef
 .global bk_trap_pabt
@@ -194,7 +194,7 @@ no_pending_switch_\@:
 do_irq:
     ldmfd   sp!, {r0-r1}
     portSAVE_CONTEXT
-    ldr     r0, =intc_irq
+    ldr     r0, =port_irq
     mov     lr, pc
     bx      r0
     portAPPLY_PENDING_SWITCH
@@ -205,7 +205,7 @@ do_irq:
 do_fiq:
     ldmfd   sp!, {r0-r1}
     portSAVE_CONTEXT
-    ldr     r0, =intc_fiq
+    ldr     r0, =port_fiq
     mov     lr, pc
     bx      r0
     portAPPLY_PENDING_SWITCH

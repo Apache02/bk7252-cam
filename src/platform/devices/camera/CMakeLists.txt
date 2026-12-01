@@ -3,6 +3,7 @@ add_library(device_camera INTERFACE)
 target_sources(
         device_camera INTERFACE
         camera.c
+        notify.c
         ring.c
         ring_storage.c
         sensors.c

@@ -72,6 +72,8 @@ target_sources(
         syscalls.c
 )
 
+target_compile_definitions(platform_freertos INTERFACE PLATFORM_FREERTOS)
+
 if (NOT FREERTOS_CONFIG_FILE_DIRECTORY)
     set(FREERTOS_CONFIG_FILE_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/config)
 endif ()

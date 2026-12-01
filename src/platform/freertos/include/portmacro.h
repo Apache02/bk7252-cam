@@ -88,7 +88,9 @@ extern void vPortExitCritical(void);
 #define portTASK_FUNCTION(vFunction, pvParameters)       void vFunction(void *pvParameters)
 
 void     vConfigureTimerForRunTimeStats();
-uint32_t ulGetRunTimeCounterValue();
+uint32_t ulGetRunTimeCounterValue(); // task time only: time in IRQ and FIQ handlers is left out
+// Time in IRQ and FIQ handlers, in the units of ulGetRunTimeCounterValue().
+void     vGetInterruptRunTime(uint32_t *irq, uint32_t *fiq);
 
 
 BaseType_t xPortIsInsideInterrupt(void);

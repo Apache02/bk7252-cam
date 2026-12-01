@@ -9,9 +9,9 @@
 #include "hardware/jpeg.h"
 #include "hardware/sctrl.h"
 #include "platform/cpu.h"
-#include "platform/sched.h"
 #include "platform/timeout.h"
 #include "platform/unistd.h"
+#include "notify.h"
 #include "ring.h"
 
 // A board without CAMERA_I2C has no camera: nothing is built, and the code that uses the camera is
@@ -54,6 +54,7 @@ extern sctrl_vddram_volt_t camera_power_no_volt(void)
 #define DRAIN_STABLE_POLLS    (50)
 #define DRAIN_MAX_POLLS       (400000)
 #define PREFERRED_DMA_CHANNEL (4)
+#define DATA_WAIT_MS          (10) // a missed wake-up costs at most this
 
 typedef enum {
     STATE_STOPPED,
@@ -213,7 +214,10 @@ static void chunk_handler(int ch) {
     (void)ch;
     GLOBAL_INT_DECLARATION();
     GLOBAL_INT_DISABLE();
-    if (g_capturing) ring_core_on_chunk(&g_core, dma_past_in());
+    if (g_capturing) {
+        ring_core_on_chunk(&g_core, dma_past_in());
+        notify_post();
+    }
     GLOBAL_INT_RESTORE();
 }
 
@@ -234,6 +238,8 @@ static void end_frame_handler(void) {
     if (unsynced) {
         while (!jpeg_is_fifo_empty()) (void)hw_jpeg->rx_fifo_data;
     }
+    // No notify_post() here: this is a FIQ, and it can land inside the kernel's own list updates. The
+    // reader sees the end of the frame on the next chunk or after DATA_WAIT_MS.
     gdma_restart(ch, (uint32_t)camera_ring.data + (uint32_t)(next & camera_ring.mask), CAMERA_CHUNK_BYTES);
 }
 
@@ -447,7 +453,7 @@ static int open_until(camera_stream_t *stream, const deadline_t *d) {
         if (g_state != STATE_RUNNING) return -ENXIO;
         if (ring_core_open(&g_core, stream) == 0) return 0;
         if (deadline_expired(d)) return -ETIMEDOUT;
-        sched_yield();
+        notify_wait(DATA_WAIT_MS);
     }
 }
 
@@ -457,7 +463,7 @@ static int read_until(camera_stream_t *stream, void *dst, const size_t max, cons
         const int rc = ring_core_read(&g_core, stream, dst, max);
         if (rc != 0) return rc;
         if (deadline_expired(d)) return -ETIMEDOUT;
-        sched_yield();
+        notify_wait(DATA_WAIT_MS);
     }
 }
 
