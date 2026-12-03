@@ -412,6 +412,35 @@ the chip gets, then try a lower transmit gain row.
 
 ---
 
+### F18. A UDP or raw socket send can go out with data the caller has changed since
+
+Files: `src/platform/port_wifi/net/ethernetif.c` (`low_level_output`), the callers of
+`lwip_sendto()`: `src/applications/camera/onvif.cpp` (`answer_probe`, `g_match`),
+`src/platform/misc/dhcp_server/dhcp_server.c` (`reply`, `response_buf`),
+`src/platform/port_wifi/shell_commands/commands/ping.cpp`.
+
+`lwip_sendto()` on a UDP or raw socket does not copy the data: lwIP builds a `PBUF_REF`
+pbuf that points at the caller's buffer, puts its headers in a pbuf of their own in
+front, and returns once the frame is handed to the netif. `low_level_output()` only
+takes a reference and posts the pbuf to the Wi-Fi core task, which copies it into the
+frame later. Until then the payload is still read from the caller's buffer. A caller
+that refills or frees the buffer right after `lwip_sendto()` returns can send the new
+bytes, or freed memory, under the old headers. TCP is not affected: `lwip_send()` on
+a TCP socket copies into its own segments.
+
+Not seen so far: each caller above rewrites its buffer only on the next request or
+the next ping, long after the frame has gone. A burst would show it: RTP over UDP sent
+one packet after another from one buffer and had to copy (`rtp_udp.cpp`, through the
+raw API).
+
+Fix outline, either of:
+- `LWIP_NETIF_TX_SINGLE_PBUF 1` in `lwipopts.h`: `lwip_sendto()` then copies into a
+  `PBUF_RAM` pbuf. Changes the TCP path as well, so recheck the RTSP and HTTP streams.
+- `low_level_output()` copies a chain that holds a `PBUF_REF` or `PBUF_ROM` pbuf before
+  it posts it, the way `etharp` does before it queues one.
+
+---
+
 ## API / contract
 
 ### A4. `flash_read` has no error reporting
@@ -584,6 +613,7 @@ For traceability — these are fixed:
 | A2 | `intc_register_irq_handler` returned `true` unconditionally and no caller read it; it is now `void` and asserts on a NULL handler, an empty source or a full table. Registering the same handler again adds sources to it, on purpose |
 | A3 | Timer `read_ctl` / `read_value` registers do not exist on BK7221U; `timer_read()` and the register fields removed |
 | Arch8 | FreeRTOS context save/restore picks the nested path by `SPSR.mode`, so an IRQ before `vPortStartFirstTask()` cannot clobber the first task's frame |
+| F19 | Watchdog resets about once a minute under a camera stream (RTSP or web), from flash, not F12. Two causes, both fixed in `46f7f37`. (1) With `configUSE_MINI_LIST_ITEM 1`, GCC `-O2` (strict aliasing) read the head of `xPendingReadyList` once before the loop in `xTaskResumeAll()`; with two tasks pending, the second pass took a stale TCB with a NULL container, read address 0 and corrupted the kernel lists. Every `FreeRTOSConfig.h` now sets it to 0. (2) The port did not mask FIQ where the kernel changes its lists from a handler (the FromISR critical sections, the tick, `vTaskSwitchContext` in the yield and the IRQ epilogue), and the Wi-Fi FIQ handlers call FromISR APIs. All of these now mask FIQ too. No reset in 30 min of RTSP after both |
 | 1 | `register_handler` left interrupts disabled        |
 | 2 | `intc.c` used `|=` to clear W1C status            |
 | 3 | `ICU_INT_*_MASK` macros had trailing `;`          |
