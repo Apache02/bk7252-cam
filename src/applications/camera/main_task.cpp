@@ -9,6 +9,7 @@
 
 #include "app/camera_web.h"
 #include "app/config.h"
+#include "app/rtsp_server.h"
 #include "Service.h"
 #include "net.h"
 #include "app/telnet_console.h"
@@ -26,6 +27,11 @@
 #define PRIORITY_RUN  (configMAX_PRIORITIES - 3)
 
 #define TELNET_PORT 23
+
+// How long after the bring-up each server starts.
+#define SNTP_START_DELAY_MS 5000
+#define HTTP_START_DELAY_MS 6000
+#define RTSP_START_DELAY_MS 7000
 
 // enum class Request : uint8_t { None, Ap, Sta };
 //
@@ -184,6 +190,13 @@ static Service service_telnet(bool target, const int max_attempts = 10) {
     co_return false;
 }
 
+// Calls `start` once, `delay_ms` after the first poll.
+static Service service_start(void (*start)(), const uint32_t delay_ms) {
+    if (delay_ms > 0) co_await sleep_ms(delay_ms);
+    start();
+    co_return true;
+}
+
 static void configure_mac() {
     int delay = 0;
     if (wifi_ap_is_up()) {
@@ -214,15 +227,15 @@ static __dead2 void main_task(__unused void *params) {
     vTaskPrioritySet(nullptr, PRIORITY_RUN);
     s_ready = true;
 
-    camera_web_start();
-    sntp_sync_start();
-
     Service ap     = {};
     Service sta    = {};
     Service telnet = {};
+    Service http   = service_start(camera_web_start, HTTP_START_DELAY_MS);
+    Service rtsp   = service_start(rtsp_server_start, RTSP_START_DELAY_MS);
+    Service sntp   = service_start(sntp_sync_start, SNTP_START_DELAY_MS);
 
     auto     configure_required = true;
-    Service *services[]         = {&ap, &sta, &telnet};
+    Service *services[]         = {&ap, &sta, &telnet, &http, &rtsp, &sntp};
 
     for (;;) {
         if (configure_required) {

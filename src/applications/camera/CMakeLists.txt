@@ -8,6 +8,9 @@ add_executable(
         telnet_console.cpp
         keys.cpp
         status_led.cpp
+        camera_source.cpp
+        rtp_jpeg.cpp
+        rtsp_server.cpp
         web/camera_web.cpp
         web/config_json.cpp
 )

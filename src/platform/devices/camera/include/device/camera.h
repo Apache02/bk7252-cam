@@ -14,7 +14,8 @@ extern "C" {
 // frame in the ring, copies the chunks that are ready, and gets an error if the encoder overwrote them first.
 //
 // All functions return 0 or a negative errno unless stated otherwise; camera_strerror() turns it into text.
-// Reading functions can run in any number of tasks at once. camera_start() and camera_stop() must not.
+// The camera has one owner at a time: the caller whose camera_start() returned 0. Only the owner reads and
+// calls camera_stop(), which frees the camera for the next camera_start().
 // Needs CPU IRQ and FIQ enabled: the end of a frame arrives as a FIQ.
 
 #define CAMERA_WAIT_FOREVER (UINT32_MAX)
@@ -42,8 +43,8 @@ typedef struct {
 
 // Powers the encoder and the sensor, finds the sensor, loads its init table, waits for it to settle and starts
 // the capture. After it returns 0 frames are being written into the ring.
-// Calling it on a running camera returns 0 and ignores `config`; it returns -EBUSY while another task is still
-// starting it. -ENODEV: no sensor answered. -EIO: a sensor register write failed. -ETIMEDOUT: no frames arrived.
+// -EBUSY: the camera has an owner already (it is running or being started), or no DMA channel is free.
+// -ENODEV: no sensor answered. -EIO: a sensor register write failed. -ETIMEDOUT: no frames arrived.
 int  camera_start(const camera_config_t *config);
 void camera_stop(void); // invalidates every open stream
 

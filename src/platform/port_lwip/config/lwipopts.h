@@ -14,8 +14,10 @@
 #define MEMP_NUM_TCP_SEG     16
 #define MEMP_NUM_SYS_TIMEOUT 8
 /* One netconn per socket: the DHCP server, the HTTP listener, its workers and
-   the connections waiting for one. */
-#define MEMP_NUM_NETCONN 8
+   the connections waiting for one, the RTSP listener and its session. */
+#define MEMP_NUM_NETCONN 10
+/* The HTTP, telnet and RTSP connections, with room for the ones in TIME_WAIT. */
+#define MEMP_NUM_TCP_PCB 8
 
 /* ---- Buffers ---- */
 #define PBUF_POOL_SIZE    8

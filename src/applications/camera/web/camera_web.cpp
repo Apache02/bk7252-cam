@@ -13,6 +13,7 @@
 #include "board.h"
 #include "device/camera.h"
 
+#include "app/camera_source.h"
 #include "app/config.h"
 #include "app/config_json.h"
 #include "app/main_task.h"
@@ -25,10 +26,6 @@
 #define HTTP_WORKERS 2
 // Without frames nothing is sent, so a closed connection would go unnoticed and hold the stream.
 #define FRAME_IDLE_MS 3000
-
-#define FRAME_MIN_BYTES (24 * 1024)
-#define FRAME_MAX_BYTES 47104
-#define FRAME_BUF_BYTES (48 * 1024)
 
 #define BOUNDARY "frame"
 
@@ -43,57 +40,15 @@ static void serve_app(__unused const http_request_t *request, http_response_t *r
 }
 
 #ifdef CAMERA_I2C
-struct Camera {
-    // The frame being sent. Only the one request that holds `streaming` uses it.
-    alignas(4) uint8_t frame[FRAME_BUF_BYTES];
-
-    bool streaming;
-};
-
-static Camera g_camera;
-
-// Starting a running camera is a no-op, so every stream can just ask for it.
-static bool ensure_camera() {
-    const camera_config_t config = {
-        .sensor          = nullptr,
-        .frame_min_bytes = FRAME_MIN_BYTES,
-        .frame_max_bytes = FRAME_MAX_BYTES,
-    };
-    const int rc = camera_start(&config);
-    if (rc != 0) {
-        printf("[http] camera start failed: %s\r\n", camera_strerror(rc));
-        return false;
-    }
-
-    camera_info_t info;
-    if (camera_get_info(&info) == 0) printf("[http] camera ready, sensor: %s\r\n", info.sensor);
-    return true;
-}
-
-// The camera has one frame source, so only one request may stream from it.
-static bool claim_stream(Camera *camera) {
-    taskENTER_CRITICAL();
-    const bool free   = !camera->streaming;
-    camera->streaming = true;
-    taskEXIT_CRITICAL();
-    return free;
-}
-
-static void release_stream(Camera *camera) {
-    taskENTER_CRITICAL();
-    camera->streaming = false;
-    taskEXIT_CRITICAL();
-}
-
 // Each part needs its length up front, so a whole frame is copied out of the ring first. The next frame is
 // always a fresh one, so a slow client sees the present instead of a growing delay.
-static void stream_frames(Camera *camera, http_response_t *response) {
+static void stream_frames(http_response_t *response) {
     uint32_t         sent    = 0;
     const TickType_t started = xTaskGetTickCount();
 
     for (;;) {
-        const int size = camera_read_frame(camera->frame, sizeof(camera->frame), FRAME_IDLE_MS);
-        if (size == -ENOSPC) continue; // too big for the buffer: wait for the next one
+        const uint8_t *frame;
+        const int      size = camera_source_read_frame(&frame, FRAME_IDLE_MS);
         if (size < 0) {
             printf("[http] no frame: %s\r\n", camera_strerror(size));
             break;
@@ -108,7 +63,7 @@ static void stream_frames(Camera *camera, http_response_t *response) {
                                  static_cast<unsigned>(size));
 
         http_response_set_more(response, true);
-        bool ok = http_respond_binary(response, part, len) && http_respond_binary(response, camera->frame, size);
+        bool ok = http_respond_binary(response, part, len) && http_respond_binary(response, frame, size);
         http_response_set_more(response, false);
         ok = ok && http_respond_string(response, "\r\n");
 
@@ -125,23 +80,18 @@ static void stream_frames(Camera *camera, http_response_t *response) {
            static_cast<unsigned long>(stats.frames));
 }
 
-static void serve_stream(__unused const http_request_t *request, http_response_t *response, void *user) {
-    auto *camera = static_cast<Camera *>(user);
-
-    if (!claim_stream(camera)) {
-        http_response_set_status(response, 503);
+static void serve_stream(__unused const http_request_t *request, http_response_t *response, __unused void *user) {
+    const CameraOpen open = camera_source_open();
+    if (open != CameraOpen::Opened) {
+        http_response_set_status(response, open == CameraOpen::Busy ? 503 : 500);
         http_respond_string(response, "");
         return;
     }
 
-    if (ensure_camera()) {
-        http_response_set_content_type(response, "multipart/x-mixed-replace; boundary=" BOUNDARY);
-        http_response_omit_content_length(response);
-        stream_frames(camera, response);
-        camera_stop();
-    }
-
-    release_stream(camera);
+    http_response_set_content_type(response, "multipart/x-mixed-replace; boundary=" BOUNDARY);
+    http_response_omit_content_length(response);
+    stream_frames(response);
+    camera_source_close();
 }
 #endif // CAMERA_I2C
 
@@ -440,7 +390,7 @@ void camera_web_start() {
         {"POST", "/reset", serve_system_reset, nullptr},
 #ifdef CAMERA_I2C
         // camera stream
-        {"GET", "/stream", serve_stream, &g_camera},
+        {"GET", "/stream", serve_stream, nullptr},
 #endif
         {nullptr, nullptr, nullptr, nullptr},
     };

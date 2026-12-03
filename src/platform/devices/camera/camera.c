@@ -313,8 +313,7 @@ int camera_start(const camera_config_t *config) {
     if (seen == STATE_STOPPED) g_state = STATE_STARTING;
     GLOBAL_INT_RESTORE();
 
-    if (seen == STATE_RUNNING) return 0;
-    if (seen == STATE_STARTING) return -EBUSY;
+    if (seen != STATE_STOPPED) return -EBUSY;
 
     g_sensor            = NULL;
     g_config            = *config;
@@ -542,7 +541,7 @@ const char *camera_strerror(const int rc) {
         case -ENXIO:        return "camera is not started";
         case -ENODEV:       return "no sensor answered";
         case -EIO:          return "sensor register write failed";
-        case -EBUSY:        return "DMA channel is not available, or the camera is being started";
+        case -EBUSY:        return "camera is in use, or no DMA channel is free";
         case -ETIMEDOUT:    return "timed out";
         case -ESTALE:       return "data was overwritten before it was read";
         case -EBADMSG:      return "the frame is damaged";
