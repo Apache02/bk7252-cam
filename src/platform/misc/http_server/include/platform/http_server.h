@@ -23,6 +23,8 @@ typedef struct {
     const char *query;  // what follows '?', or "" when there is none
 
     uint32_t content_length; // the Content-Length header, 0 when there is none
+
+    uint32_t local_address; // the address the client connected to, host byte order; 0 when unknown
 } http_request_t;
 
 typedef struct http_response http_response_t;

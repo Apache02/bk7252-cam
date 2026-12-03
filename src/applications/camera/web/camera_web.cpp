@@ -16,6 +16,7 @@
 #include "app/camera_source.h"
 #include "app/config.h"
 #include "app/config_json.h"
+#include "app/onvif.h"
 #include "app/main_task.h"
 #include "app/version.h"
 #include "hardware/wdt.h"
@@ -391,6 +392,9 @@ void camera_web_start() {
 #ifdef CAMERA_I2C
         // camera stream
         {"GET", "/stream", serve_stream, nullptr},
+        // onvif
+        {"POST", "/onvif/device_service", onvif_service, nullptr},
+        {"POST", "/onvif/media_service", onvif_service, nullptr},
 #endif
         {nullptr, nullptr, nullptr, nullptr},
     };

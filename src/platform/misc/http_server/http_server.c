@@ -354,6 +354,12 @@ static void serve(const struct http_server *server, int fd) {
     bool             truncated = false;
     struct http_conn conn      = {.fd = fd};
 
+    struct sockaddr_in local;
+    socklen_t          local_length = sizeof(local);
+    if (lwip_getsockname(fd, (struct sockaddr *)&local, &local_length) == 0) {
+        conn.request.local_address = lwip_ntohl(local.sin_addr.s_addr);
+    }
+
     switch (read_head(&conn, head, sizeof(head), &kept, &truncated)) {
         case HEAD_LOST:
             break;

@@ -12,10 +12,12 @@
 #define MEM_SIZE             (8 * 1024)
 #define MEMP_NUM_PBUF        16
 #define MEMP_NUM_TCP_SEG     16
-#define MEMP_NUM_SYS_TIMEOUT 8
+/* lwIP's own cyclic timers, IGMP's among them, and SNTP's. */
+#define MEMP_NUM_SYS_TIMEOUT 10
 /* One netconn per socket: the DHCP server, the HTTP listener, its workers and
-   the connections waiting for one, the RTSP listener and its session. */
-#define MEMP_NUM_NETCONN 10
+   the connections waiting for one, the RTSP listener and its session, and the
+   WS-Discovery socket. */
+#define MEMP_NUM_NETCONN 11
 /* The HTTP, telnet and RTSP connections, with room for the ones in TIME_WAIT. */
 #define MEMP_NUM_TCP_PCB 8
 
@@ -23,8 +25,9 @@
 #define PBUF_POOL_SIZE    8
 #define PBUF_POOL_BUFSIZE 512
 
-/* The DHCP server, the DHCP client, DNS and SNTP each hold one. */
-#define MEMP_NUM_UDP_PCB 5
+/* The DHCP server, the DHCP client, DNS, SNTP and WS-Discovery each hold one,
+   and RTP over UDP two. */
+#define MEMP_NUM_UDP_PCB 7
 
 /* ---- Protocols ---- */
 #define LWIP_ARP                  1
@@ -36,6 +39,8 @@
 #define LWIP_TCP                  1
 #define LWIP_DNS                  1
 #define LWIP_DHCP                 1
+/* WS-Discovery listens on a multicast group. */
+#define LWIP_IGMP 1
 
 /* ---- DNS ---- */
 /* The servers come from the DHCP lease. The table is the cache; every slot holds

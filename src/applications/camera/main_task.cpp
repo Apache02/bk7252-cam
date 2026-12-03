@@ -9,6 +9,7 @@
 
 #include "app/camera_web.h"
 #include "app/config.h"
+#include "app/onvif.h"
 #include "app/rtsp_server.h"
 #include "Service.h"
 #include "net.h"
@@ -32,6 +33,7 @@
 #define SNTP_START_DELAY_MS 5000
 #define HTTP_START_DELAY_MS 6000
 #define RTSP_START_DELAY_MS 7000
+#define ONVIF_START_DELAY_MS 8000
 
 // enum class Request : uint8_t { None, Ap, Sta };
 //
@@ -233,9 +235,10 @@ static __dead2 void main_task(__unused void *params) {
     Service http   = service_start(camera_web_start, HTTP_START_DELAY_MS);
     Service rtsp   = service_start(rtsp_server_start, RTSP_START_DELAY_MS);
     Service sntp   = service_start(sntp_sync_start, SNTP_START_DELAY_MS);
+    Service onvif  = service_start(onvif_discovery_start, ONVIF_START_DELAY_MS);
 
     auto     configure_required = true;
-    Service *services[]         = {&ap, &sta, &telnet, &http, &rtsp, &sntp};
+    Service *services[]         = {&ap, &sta, &telnet, &http, &rtsp, &sntp, &onvif};
 
     for (;;) {
         if (configure_required) {

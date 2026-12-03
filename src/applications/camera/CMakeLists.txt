@@ -9,7 +9,9 @@ add_executable(
         keys.cpp
         status_led.cpp
         camera_source.cpp
+        onvif.cpp
         rtp_jpeg.cpp
+        rtp_udp.cpp
         rtsp_server.cpp
         web/camera_web.cpp
         web/config_json.cpp

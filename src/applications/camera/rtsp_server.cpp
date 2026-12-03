@@ -21,6 +21,7 @@
 
 #include "app/camera_source.h"
 #include "app/rtp_jpeg.h"
+#include "app/rtp_udp.h"
 
 #define count_of(x) (sizeof(x) / sizeof(x[0]))
 
@@ -40,8 +41,9 @@ constexpr uint32_t RTP_PER_TICK = 90000 / configTICK_RATE_HZ;
 namespace {
 
 struct Session {
-    int  fd;
-    char local_text[16];
+    int      fd;
+    char     local_text[16];
+    uint32_t peer; // the client's address, in network order; RTP over UDP goes only there
 
     char   rx[RX_SIZE + 1]; // one more for the NUL that ends a request head
     size_t rx_len;
@@ -49,7 +51,10 @@ struct Session {
 
     bool    setup;
     bool    playing;
+    bool    paused;
+    bool    udp;     // RTP goes over `link`, not over the RTSP connection
     uint8_t channel; // the RTP channel of the '$' framing
+    RtpUdp  link;
     char    id[12];
 
     TickType_t last_rx;
@@ -119,6 +124,7 @@ bool respond(Session &s, const int cseq, const int code, const char *reason, con
 
 bool send_packet(void *context, uint8_t *packet, const size_t length) {
     auto *s = static_cast<Session *>(context);
+    if (s->udp) return rtp_udp_send(s->link, packet, length);
 
     // The framing of RTP over TCP: '$', the channel and the length.
     uint8_t *frame = packet - RTP_PREFIX;
@@ -158,31 +164,100 @@ bool describe(Session &s, const int cseq, const char *head) {
     return respond(s, cseq, 200, "OK", headers, sdp);
 }
 
+// One transport of the list a client offers.
+struct Offer {
+    bool     tcp;
+    unsigned first;  // the RTP channel or port
+    unsigned second; // the RTCP one
+};
+
+// Reads "<name>=<a>[-<b>]"; without <b> it is a + 1.
+bool pair_param(const char *spec, const char *name, unsigned &a, unsigned &b) {
+    const char *value = find_nocase(spec, name);
+    if (!value) return false;
+
+    char *end;
+    a = static_cast<unsigned>(strtoul(value + strlen(name), &end, 10));
+    b = *end == '-' ? static_cast<unsigned>(strtoul(end + 1, nullptr, 10)) : a + 1;
+    return true;
+}
+
+// Takes the first transport of the client's list that is served: unicast RTP/AVP over TCP, with interleaved
+// channels, or over UDP, to the client's ports.
+bool pick_transport(const char *list, Offer &offer) {
+    while (*list) {
+        const char *end = strchr(list, ',');
+        if (!end) end = list + strlen(list);
+
+        char         spec[96];
+        const size_t length = static_cast<size_t>(end - list) < sizeof(spec) - 1 ? end - list : sizeof(spec) - 1;
+        memcpy(spec, list, length);
+        spec[length] = '\0';
+
+        const char *profile = spec;
+        while (*profile == ' ') profile++;
+
+        if (!find_nocase(spec, "multicast")) {
+            if (strncasecmp(profile, "RTP/AVP/TCP", 11) == 0) {
+                // Without interleaved= the server picks 0-1.
+                offer = {.tcp = true, .first = 0, .second = 1};
+                pair_param(spec, "interleaved=", offer.first, offer.second);
+                if (offer.first <= 255 && offer.second <= 255) return true;
+            } else if (strncasecmp(profile, "RTP/AVP/UDP", 11) == 0 || strncasecmp(profile, "RTP/AVP;", 8) == 0) {
+                offer = {.tcp = false, .first = 0, .second = 0};
+                if (pair_param(spec, "client_port=", offer.first, offer.second) && offer.first > 0 &&
+                    offer.first <= 0xFFFF && offer.second > 0 && offer.second <= 0xFFFF) {
+                    return true;
+                }
+            }
+        }
+
+        list = *end ? end + 1 : end;
+    }
+    return false;
+}
+
 bool setup(Session &s, const int cseq, const char *head) {
-    char transport[96];
-    if (!header(head, "Transport", transport, sizeof(transport)) || !find_nocase(transport, "RTP/AVP/TCP")) {
+    if (s.playing) return respond(s, cseq, 455, "Method Not Valid in This State");
+
+    char  transport[192];
+    Offer offer;
+    if (!header(head, "Transport", transport, sizeof(transport)) || !pick_transport(transport, offer)) {
         return respond(s, cseq, 461, "Unsupported Transport");
     }
 
-    // interleaved=<rtp channel>-<rtcp channel>; without it the server picks 0-1.
-    unsigned    channel     = 0;
-    const char *interleaved = find_nocase(transport, "interleaved=");
-    if (interleaved) channel = static_cast<unsigned>(strtoul(interleaved + 12, nullptr, 10));
-    if (channel > 254) return respond(s, cseq, 461, "Unsupported Transport");
+    if (s.udp) {
+        rtp_udp_close(s.link);
+        s.udp = false;
+    }
 
-    s.channel = static_cast<uint8_t>(channel);
-    s.setup   = true;
+    char line[96];
+    if (offer.tcp) {
+        s.channel = static_cast<uint8_t>(offer.first);
+        snprintf(line, sizeof(line), "RTP/AVP/TCP;unicast;interleaved=%u-%u", offer.first, offer.second);
+    } else {
+        if (!rtp_udp_open(s.link, s.peer, static_cast<uint16_t>(offer.first), static_cast<uint16_t>(offer.second))) {
+            return respond(s, cseq, 500, "Internal Server Error");
+        }
+        s.udp = true;
+        snprintf(line, sizeof(line), "RTP/AVP;unicast;client_port=%u-%u;server_port=%u-%u", offer.first,
+                 offer.second, RTP_UDP_SERVER_PORT, RTP_UDP_SERVER_PORT + 1);
+    }
+
+    s.setup = true;
     if (s.id[0] == '\0') snprintf(s.id, sizeof(s.id), "%08lX", static_cast<unsigned long>(xTaskGetTickCount()));
 
-    char headers[128];
-    snprintf(headers, sizeof(headers), "Transport: RTP/AVP/TCP;unicast;interleaved=%u-%u\r\nSession: %s;timeout=%d\r\n",
-             channel, channel + 1, s.id, IDLE_TIMEOUT_S);
+    char headers[160];
+    snprintf(headers, sizeof(headers), "Transport: %s\r\nSession: %s;timeout=%d\r\n", line, s.id, IDLE_TIMEOUT_S);
     return respond(s, cseq, 200, "OK", headers);
 }
 
 bool play(Session &s, const int cseq, const char *session_header) {
     if (!s.setup) return respond(s, cseq, 455, "Method Not Valid in This State");
-    if (s.playing) return respond(s, cseq, 200, "OK", session_header);
+    if (s.playing) {
+        s.paused = false;
+        return respond(s, cseq, 200, "OK", session_header);
+    }
 
     const CameraOpen open = camera_source_open();
     if (open == CameraOpen::Busy) return respond(s, cseq, 503, "Service Unavailable");
@@ -196,6 +271,9 @@ bool play(Session &s, const int cseq, const char *session_header) {
 
 // Answers one request. Returns false when the session is over.
 bool handle_request(Session &s, const char *head) {
+    // A response from the client is never answered: two peers answering each other's errors never stop.
+    if (strncmp(head, "RTSP/", 5) == 0) return true;
+
     char        method[16];
     const char *space = strchr(head, ' ');
     if (!space || static_cast<size_t>(space - head) >= sizeof(method)) {
@@ -214,7 +292,13 @@ bool handle_request(Session &s, const char *head) {
 
     if (strcasecmp(method, "OPTIONS") == 0) {
         return respond(s, cseq, 200, "OK",
-                       "Public: OPTIONS, DESCRIBE, SETUP, PLAY, TEARDOWN, GET_PARAMETER, SET_PARAMETER\r\n");
+                       "Public: OPTIONS, DESCRIBE, SETUP, PLAY, PAUSE, TEARDOWN, GET_PARAMETER, SET_PARAMETER\r\n");
+    }
+    // The camera keeps running while paused, so PLAY resumes at once.
+    if (strcasecmp(method, "PAUSE") == 0) {
+        if (!s.playing) return respond(s, cseq, 455, "Method Not Valid in This State");
+        s.paused = true;
+        return respond(s, cseq, 200, "OK", session_header);
     }
     if (strcasecmp(method, "DESCRIBE") == 0) return describe(s, cseq, head);
     if (strcasecmp(method, "SETUP") == 0) return setup(s, cseq, head);
@@ -309,7 +393,14 @@ bool pump_input(Session &s, const bool wait) {
         if (!process(s)) return false;
     }
 
-    return static_cast<TickType_t>(xTaskGetTickCount() - s.last_rx) < pdMS_TO_TICKS(IDLE_TIMEOUT_S * 1000);
+    // Over UDP the client's RTCP reports show it is there too.
+    const TickType_t now   = xTaskGetTickCount();
+    TickType_t       quiet = now - s.last_rx;
+    if (s.udp) {
+        const TickType_t rtcp_quiet = now - rtp_udp_last_heard(s.link);
+        if (rtcp_quiet < quiet) quiet = rtcp_quiet;
+    }
+    return quiet < pdMS_TO_TICKS(IDLE_TIMEOUT_S * 1000);
 }
 
 void stream_frames(Session &s) {
@@ -317,7 +408,10 @@ void stream_frames(Session &s) {
     uint32_t         skipped = 0;
     const TickType_t started = xTaskGetTickCount();
 
-    while (pump_input(s, false)) {
+    // While paused only the client is listened to, with a wait instead of a frame to pace the loop.
+    while (pump_input(s, s.paused)) {
+        if (s.paused) continue;
+
         const uint8_t *frame;
         const int      size = camera_source_read_frame(&frame, FRAME_WAIT_MS);
         if (size < 0) {
@@ -361,6 +455,12 @@ void run_session(const int fd) {
         inet_ntoa_r(local.sin_addr, s.local_text, sizeof(s.local_text));
     }
 
+    struct sockaddr_in peer;
+    socklen_t          peer_length = sizeof(peer);
+    if (lwip_getpeername(fd, reinterpret_cast<struct sockaddr *>(&peer), &peer_length) == 0) {
+        s.peer = peer.sin_addr.s_addr;
+    }
+
     s.last_rx         = xTaskGetTickCount();
     s.sender.send     = send_packet;
     s.sender.context  = &s;
@@ -375,6 +475,7 @@ void run_session(const int fd) {
         stream_frames(s);
         camera_source_close();
     }
+    if (s.udp) rtp_udp_close(s.link);
 
     lwip_close(fd);
     printf("[rtsp] client left\r\n");

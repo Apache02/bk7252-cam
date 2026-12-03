@@ -18,10 +18,12 @@ constexpr uint16_t sta_password   = 6;
 constexpr uint16_t sta_enabled    = 7;
 constexpr uint16_t led_enabled    = 8;
 constexpr uint16_t telnet_enabled = 9;
+constexpr uint16_t name           = 10;
 } // namespace key
 
 static constexpr Config k_defaults = {
     .mac            = {}, // generated
+    .name           = "", // generated from the mac
     .ap_ssid        = "", // generated from the mac
     .ap_channel     = 6,
     .ap_enabled     = true,
@@ -50,8 +52,9 @@ static void generate_mac(uint8_t mac[6]) {
     mac[5] &= 0xFE;
 }
 
-// The default AP name carries the board's own part of the address, so boards stay apart.
+// The default names carry the board's own part of the address, so boards stay apart.
 static void apply_generated_defaults(const uint8_t mac[6]) {
+    snprintf(g_config.name, sizeof(g_config.name), "Beken-%02x%02x%02x", mac[3], mac[4], mac[5]);
     snprintf(g_config.ap_ssid, sizeof(g_config.ap_ssid), "Beken-%02x%02x%02x", mac[3], mac[4], mac[5]);
 }
 
@@ -69,6 +72,7 @@ void config_load() {
     apply_generated_defaults(g_config.mac);
 
     // A field that is not stored keeps its default.
+    flash_kv_get_string(key::name, g_config.name, sizeof(g_config.name));
     flash_kv_get_string(key::ap_ssid, g_config.ap_ssid, sizeof(g_config.ap_ssid));
     flash_kv_get_u8(key::ap_channel, &g_config.ap_channel);
     flash_kv_get_bool(key::ap_enabled, &g_config.ap_enabled);
@@ -91,6 +95,7 @@ int config_save() {
 
     flash_unprotect();
     keep(flash_kv_set(key::mac, g_config.mac, sizeof(g_config.mac)));
+    keep(flash_kv_set_string(key::name, g_config.name));
 
     keep(flash_kv_set_string(key::ap_ssid, g_config.ap_ssid));
     keep(flash_kv_set_u8(key::ap_channel, g_config.ap_channel));
