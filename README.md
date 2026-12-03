@@ -12,6 +12,10 @@ Connect to it and open <http://192.168.4.1/> in a browser. The page has three ta
 - **Camera** — live video.
 - **System** — firmware version, reboot, reset the settings.
 
+The video is also served over RTSP at `rtsp://<camera address>/`, carried over TCP only, for
+example `ffplay -rtsp_transport tcp rtsp://192.168.4.1/`. One viewer at a time: while the
+**Camera** tab or a player shows the video, another one gets an error.
+
 ---
 
 ## What you need
