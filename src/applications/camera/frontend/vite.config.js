@@ -4,6 +4,7 @@ import {viteSingleFile} from "vite-plugin-singlefile"
 
 const response_settings = {
     mac: "02:00:00:00:00:01",
+    name: "Beken-000001",
     ap_ssid: "camera",
     ap_channel: 6,
     ap_enabled: true,
@@ -17,11 +18,35 @@ const response_settings = {
 const response_system = {
     version: 'v0.0.0-mock',
     board: 'board-name',
+    uptime_s: 0,
+    free_heap: 65816,
     network: {
         ip: '127.0.0.1',
         mask: '255.255.255.0',
         gw: '127.0.0.1',
     },
+    rssi: -48,
+    sta_channel: 6,
+    ap_channel: null,
+}
+
+const started = Date.now()
+
+// The camera alternates between the web page and an RTSP client every 20 s, so both views can be seen.
+const rtspHoldsCamera = () => Math.floor((Date.now() - started) / 20000) % 2 === 1
+
+const response_stats = () => {
+    const elapsed_ms = (Date.now() - started) % 20000
+    return {
+        sensor: 'hi704',
+        viewer: rtspHoldsCamera() ? 'rtsp' : 'web',
+        peer: rtspHoldsCamera() ? '192.168.1.20' : '127.0.0.1',
+        elapsed_ms,
+        frames: Math.floor(elapsed_ms / 125),
+        camera_frames: Math.floor(elapsed_ms / 100),
+        camera_lost: 0,
+        frame_bytes: 38000 + Math.floor(Math.random() * 6000),
+    }
 }
 
 const response_scan = {
@@ -44,8 +69,18 @@ const mockDevice = () => ({
     name: "mock-device",
     configureServer(server) {
         server.middlewares.use("/stream", (req, res) => {
+            if (rtspHoldsCamera()) {
+                res.statusCode = 503
+                res.end()
+                return
+            }
             res.setHeader("Content-Type", "image/svg+xml")
             res.end(frame)
+        })
+
+        server.middlewares.use("/stats.json", (req, res) => {
+            res.setHeader("Content-Type", "application/json")
+            res.end(JSON.stringify(response_stats()))
         })
 
         server.middlewares.use("/settings.json", (req, res) => {
@@ -53,8 +88,21 @@ const mockDevice = () => ({
             res.end(JSON.stringify(response_settings))
         })
 
+        server.middlewares.use("/settings", (req, res, next) => {
+            if (req.method !== "POST") return next()
+
+            let body = ""
+            req.on("data", (chunk) => body += chunk)
+            req.on("end", () => {
+                Object.assign(response_settings, JSON.parse(body))
+                res.setHeader("Content-Type", "application/json")
+                res.end(JSON.stringify(response_settings))
+            })
+        })
+
         server.middlewares.use("/system.json", (req, res) => {
             res.setHeader("Content-Type", "application/json")
+            response_system.uptime_s = Math.floor((Date.now() - started) / 1000)
             res.end(JSON.stringify(response_system))
         })
 

@@ -4,17 +4,33 @@
     let version = null;
     let board = null;
     let network = null;
+    let info = null;
     let rebootMessage = null;
     let resetMessage = null;
 
-    onMount(async () => {
+    const load = async () => {
         try {
             const response = await fetch("/system.json");
-            ({version, board, network} = await response.json());
+            info = await response.json();
+            ({version, board, network} = info);
         } catch (err) {
             console.error(err.message);
         }
+    };
+
+    onMount(() => {
+        load();
+        const timer = setInterval(load, 5000);
+        return () => clearInterval(timer);
     });
+
+    const formatUptime = (seconds) => {
+        const days = Math.floor(seconds / 86400);
+        const hours = Math.floor(seconds / 3600) % 24;
+        const minutes = Math.floor(seconds / 60) % 60;
+        const time = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+        return days > 0 ? `${days}d ${time}` : time;
+    };
 
     const handleReboot = async () => {
         if (!confirm("Reboot?")) return;
@@ -65,6 +81,8 @@
     <div class="group">
         <div>Version: {version}</div>
         <div>Board: {board}</div>
+        <div>Uptime: {formatUptime(info.uptime_s)}</div>
+        <div>Free memory: {(info.free_heap / 1024).toFixed(1)} KiB</div>
     </div>
 {/if}
 
@@ -74,6 +92,12 @@
     {#if network}
         <div class="mono">Mask: {network.mask ?? "undefined"}</div>
         <div class="mono">Gateway: {network.gw ?? "undefined"}</div>
+    {/if}
+    {#if info && info.rssi != null}
+        <div class="mono">Signal: {info.rssi} dBm, channel {info.sta_channel}</div>
+    {/if}
+    {#if info && info.ap_channel != null}
+        <div class="mono">Access point: channel {info.ap_channel}</div>
     {/if}
 </div>
 
