@@ -56,6 +56,13 @@ extern volatile BaseType_t xPortPendingContextSwitch;
 #define portYIELD()           vPortYield()
 #define portYIELD_FROM_ISR(x) portEND_SWITCHING_ISR(x)
 
+// FIQ handlers call FromISR APIs too, and a FIQ can nest inside an IRQ handler, so the kernel's ISR
+// critical sections mask FIQ as well as IRQ.
+int  portDisableInt(void);
+void portRestoreInt(int state);
+#define portSET_INTERRUPT_MASK_FROM_ISR()    ((UBaseType_t)portDisableInt())
+#define portCLEAR_INTERRUPT_MASK_FROM_ISR(x) portRestoreInt((int)(x))
+
 
 /*-----------------------------------------------------------*/
 

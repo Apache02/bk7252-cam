@@ -52,7 +52,11 @@ void vPortExitCritical(void) {
 static int sys_tick_timer;
 
 static void xPortSysTickHandler(__unused int timer_num) {
-    if (xTaskIncrementTick() != pdFALSE) {
+    const UBaseType_t mask      = portSET_INTERRUPT_MASK_FROM_ISR();
+    const BaseType_t  switching = xTaskIncrementTick();
+    portCLEAR_INTERRUPT_MASK_FROM_ISR(mask);
+
+    if (switching != pdFALSE) {
         /* Select a new task to run — deferred to the handler epilogue, like
            every other switch request. See portmacro.h. */
         xPortPendingContextSwitch = pdTRUE;

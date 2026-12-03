@@ -17,7 +17,7 @@
 #define configQUEUE_REGISTRY_SIZE               10
 #define configENABLE_BACKWARD_COMPATIBILITY     1
 #define configNUM_THREAD_LOCAL_STORAGE_POINTERS 0
-#define configUSE_MINI_LIST_ITEM                1
+#define configUSE_MINI_LIST_ITEM                0
 #define configSTACK_DEPTH_TYPE                  size_t
 #define configMESSAGE_BUFFER_LENGTH_TYPE        size_t
 #define configHEAP_CLEAR_MEMORY_ON_FREE         1

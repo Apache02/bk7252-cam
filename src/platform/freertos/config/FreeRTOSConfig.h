@@ -171,8 +171,9 @@
  * both the same. When configUSE_MINI_LIST_ITEM is set to 1, MiniListItem_t
  * contains 3 fewer fields than ListItem_t which saves some RAM at the cost of
  * violating strict aliasing rules which some compilers depend on for
- * optimization. Defaults to 1 if left undefined. */
-#define configUSE_MINI_LIST_ITEM 1
+ * optimization. Defaults to 1 if left undefined. With 1, GCC -O2 miscompiles
+ * xTaskResumeAll() on this port. */
+#define configUSE_MINI_LIST_ITEM 0
 
 /* Sets the type used by the parameter to xTaskCreate() that specifies the stack
  * size of the task being created.  The same type is used to return information

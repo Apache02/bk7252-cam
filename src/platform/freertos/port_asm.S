@@ -180,6 +180,10 @@ nested_restore_\@:
     mov     r1, #0
     str     r1, [r0]
 
+    mrs     r0, cpsr                // FIQ handlers use the kernel: no FIQ while it picks a task.
+    orr     r0, r0, #CPU_FIQ_MASK
+    msr     cpsr_c, r0
+
     ldr     r0, =vTaskSwitchContext
     mov     lr, pc
     bx      r0
@@ -262,6 +266,9 @@ vPortYield:
 vPortYieldProcessor:
     add     lr, lr, #4              // Adjust lr to appear as if saved during an IRQ handler.
     portSAVE_CONTEXT
+    mrs     r0, cpsr                // SVC entry masks only IRQ; FIQ handlers use the kernel.
+    orr     r0, r0, #CPU_FIQ_MASK
+    msr     cpsr_c, r0
     ldr     r0, =vTaskSwitchContext
     mov     lr, pc
     bx      r0
