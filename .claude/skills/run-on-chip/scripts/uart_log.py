@@ -4,7 +4,8 @@
 usage: uart_log.py PORT LOG FIFO
 
 Lines written to FIFO are sent to the chip, with LF turned into CR, so a shell command
-can be typed while the log runs: printf 'reboot\\n' > FIFO
+can be typed while the log runs: printf 'reboot\\n' > FIFO. On start it sends Ctrl+C to
+clear the shell's line.
 """
 import os
 import select
@@ -19,6 +20,9 @@ if not os.path.exists(fifo):
 fifo_fd = os.open(fifo, os.O_RDWR | os.O_NONBLOCK)
 
 uart = serial.Serial(port, 115200, timeout=0.1)
+# Ctrl+C drops whatever the shell holds from an earlier terminal, such as half an escape
+# sequence, which would swallow the start of the first command.
+uart.write(b'\x03')
 log = open(log_path, 'a', buffering=1)
 start = time.time()
 partial = b''

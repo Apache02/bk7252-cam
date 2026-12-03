@@ -1,11 +1,11 @@
 ---
 name: run-on-chip
-description: Use when testing a hardware hypothesis on the real BK7252 chip — register behaviour, peripheral interaction, driver correctness. Triggers on "test this on chip", "verify on hardware", "check what this register does", "probe this peripheral", "let me see on real hardware", or any task requiring autonomous write→build→flash→capture→iterate in src/tests/probe/, or running an existing test from src/tests/ on the chip.
+description: Use when testing a hardware hypothesis on the real BK7252 chip — register behaviour, peripheral interaction, driver correctness — or an application on the board. Triggers on "test this on chip", "verify on hardware", "check what this register does", "probe this peripheral", "let me see on real hardware", "flash it and check", "soak test", any task requiring autonomous write→build→flash→capture→iterate in src/tests/probe/, running an existing test from src/tests/ on the chip, or building, flashing and running an application to check a change.
 ---
 
 # Run-on-Chip
 
-Autonomous hardware testing loop for the BK7252 via `src/tests/probe/`. Use this to confirm or disprove hardware hypotheses before writing documentation or proper driver tests. The same build→flash→capture steps run any existing test under `src/tests/` (see "Running an existing test").
+Autonomous hardware testing loop for the BK7252 via `src/tests/probe/`. Use this to confirm or disprove hardware hypotheses before writing documentation or proper driver tests. The same build→flash→capture steps run any existing test under `src/tests/` (see "Running an existing test"). An application, or anything else too big for IRAM, is tested by flashing it (see "Testing from flash").
 
 ## Scope
 
@@ -13,9 +13,13 @@ Autonomous hardware testing loop for the BK7252 via `src/tests/probe/`. Use this
 |---|---|---|
 | `src/tests/probe/` | Write, build, flash, iterate | — |
 | `src/tests/<name>/` | Build, flash, capture | Writing or editing a test only on user command |
-| `src/applications/` | Write code | — |
-| `src/applications/` build/flash | ❌ never | — |
+| `src/applications/` | Write code, build, flash, soak | Through "Testing from flash" |
+| Bootloader partition | ❌ never | `bootloader_installer` and the bootloader image only on user command |
 | `docs/` | — | Explicit command required |
+
+## IRAM or flash
+
+An IRAM image runs from RAM block 2: 256 KiB for code and data together (`src/linker/iram.lds`). Anything bigger, which includes every real application (the camera app is ~380 KiB), is tested only by flashing it into the app partition. Flash also when the result must hold for the flashed build: code from IRAM is slower (no instruction cache) and meets F12 under GDMA load, so timing, streaming and long runs say nothing about flash from IRAM.
 
 ## Prerequisite
 
@@ -67,6 +71,28 @@ tools/bkloader iram --speed 921600 --port <PORT> \
 ```
 
 Not every test prints the `==END==` sentinel. If it does not, capture runs until the timeout, so pick `<SECONDS>` from the test's expected runtime. Keep `--until "Bootloader*"` either way: a reboot before the test ends is a failure, and this stops the wait early. If the test finishes by rebooting on purpose, drop that pattern. Read the pass/fail lines from the output. If a test fails, report it and stop; fixing the test or the driver needs the user's go-ahead. The iteration limit of 5 applies only to probe experiments.
+
+## Testing from flash
+
+The scripts are in `.claude/skills/run-on-chip/scripts/`. Set `RUN_ON_CHIP_DIR` to a directory in the scratchpad first: the UART logger keeps its PID and command FIFO there. Logs go to the scratchpad too.
+
+1. **Build** the application with the board the user has, for example:
+   ```sh
+   (cd build && make camera)
+   ```
+2. **Flash and boot** it. This stops the logger, runs `tools/bkloader flash`, starts the logger into a new log and sends `reboot`: after a flash the chip waits in the bootloader shell and does not start the app by itself.
+   ```sh
+   scripts/flash_app.sh /dev/ttyACM1 build/app_crc.bin $RUN_ON_CHIP_DIR/run01.log
+   ```
+   The logger holds the port. Stop it (`scripts/uart.sh stop`) before `tools/bkloader` or a terminal needs the port, and before handing the port back to the user.
+3. **Watch the boot** in the log: the lines carry seconds since the logger started. Wait for the app's own ready lines (for the camera: `[wifi] got address`, `[rtsp] listening`).
+4. **Drive it.**
+   - `scripts/uart.sh send "COMMAND"` types a shell command over UART; the answer lands in the log. This is the way to reach the shell: every app with a console has it.
+   - `scripts/telnet.py HOST COMMAND...` runs shell commands over the network and prints the answers. Only the camera app has a telnet console, and the user can turn it off in the web UI; the setting is stored in flash and survives a reflash. Use it only when the UART is busy, and expect it to be refused.
+   - `scripts/soak.sh LOG SECONDS COMMAND...` runs a load (an `ffmpeg` stream, a `curl` loop) until the time is up or the chip resets, and prints `survived`, `RESET after Ns` with the crash dump, or `load exited`.
+5. **Leave the board** with the firmware the user expects. Say which build is on it when you stop.
+
+Flashing replaces the user's app, so a flash run is not an iteration of the probe cycle: there is no 5-try limit, but the user may set one.
 
 ## probe.cpp invariants
 
