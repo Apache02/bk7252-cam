@@ -360,6 +360,12 @@ static void serve(const struct http_server *server, int fd) {
         conn.request.local_address = lwip_ntohl(local.sin_addr.s_addr);
     }
 
+    struct sockaddr_in peer;
+    socklen_t          peer_length = sizeof(peer);
+    if (lwip_getpeername(fd, (struct sockaddr *)&peer, &peer_length) == 0) {
+        conn.request.peer_address = lwip_ntohl(peer.sin_addr.s_addr);
+    }
+
     switch (read_head(&conn, head, sizeof(head), &kept, &truncated)) {
         case HEAD_LOST:
             break;

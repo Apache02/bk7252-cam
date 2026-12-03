@@ -20,6 +20,7 @@
 
 #include "libip/phy.h"
 #include "libip/tasks/sm.h"
+#include "libip/vif.h"
 #include "wifi/handlers/connect_handler.h"
 #include "wifi/handlers/wpa2_handler.h"
 #include "wifi/net.h"
@@ -53,6 +54,7 @@ static ConnectResult                 *s_result;
 static bool                           s_secure;    // this attempt is WPA2: a passphrase was given
 static volatile bool                  s_handshake; // associated, the handshake is running
 static volatile bool                  s_link_up;   // the outcome was Associated and nothing has dropped the link since
+static uint8_t                        s_channel;   // the channel of the last association request
 
 static void session_finish(ConnectStatus status);
 
@@ -343,6 +345,7 @@ Shared<Promise<ConnectResult>> wifi_sta_start(const StaConfig *config) {
     s_result    = result.release();
     s_secure    = secure;
     s_handshake = false;
+    s_channel   = channel;
     xSemaphoreGive(s_lock);
 
     mhdr_set_station_status(MSG_CONNECTING);
@@ -412,6 +415,15 @@ bool wifi_sta_is_up(void) {
 }
 
 bool wifi_sta_is_link_up(void) { return s_link_up; }
+
+bool wifi_sta_get_signal(int8_t *rssi, uint8_t *channel) {
+    const struct net_if *iface = wifi_net_iface(WIFI_IFACE_STA);
+    if (!s_link_up || !iface) return false;
+
+    if (rssi) *rssi = vif_info_tab[iface->vif].u.sta.rssi;
+    if (channel) *channel = s_channel;
+    return true;
+}
 
 bool wifi_sta_get_address(uint32_t *addr, uint32_t *netmask, uint32_t *gateway) {
     return wifi_net_sta_get_address(addr, netmask, gateway);

@@ -104,6 +104,10 @@ bool wifi_sta_is_up(void);
 // disconnect indication or wifi_sta_stop().
 bool wifi_sta_is_link_up(void);
 
+// The signal of the joined AP as the LMAC last measured it, in dBm, and the channel the
+// station joined on; either may be NULL. Returns false while the link is down.
+bool wifi_sta_get_signal(int8_t *rssi, uint8_t *channel);
+
 // The current IPv4 address, netmask and gateway in host byte order; any of them
 // may be NULL. Returns false while the interface has no address yet — which is
 // also how "DHCP has not finished" looks.
