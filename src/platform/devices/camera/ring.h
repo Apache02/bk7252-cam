@@ -43,7 +43,8 @@ typedef struct {
     ring_frame_t    frames[RING_FRAME_SLOTS];
     uint32_t        cur_id;  // frame being written; 0 = not synced
     uint32_t        last_id; // last id handed out; survives ring_core_start() so old streams never match a new frame
-    uint32_t        lost;    // finished frames that were damaged or unsynced
+    bool            synced;  // a frame start has been seen since ring_core_start()
+    uint32_t        lost;    // finished frames that were damaged; the partial frame the capture starts in is not one
 } ring_core_t;
 
 // -EINVAL unless chunk is a power of two, a multiple of 4, and at most capacity / 4. Resets everything.
