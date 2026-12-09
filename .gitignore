@@ -1,5 +1,6 @@
 .idea
 .fleet
+.zed
 .cache
 
 build
@@ -9,6 +10,8 @@ backups
 cmake-build-default
 cmake-build-debug
 cmake-build-release
+
+compile_commands.json
 
 tools/**/__pycache__/*
 .venv
