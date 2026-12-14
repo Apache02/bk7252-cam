@@ -284,6 +284,13 @@ void get_stream_uri(Xml &x, const char *ip) {
           ip);
 }
 
+void get_snapshot_uri(Xml &x, const char *ip) {
+    x.add("<trt:GetSnapshotUriResponse><trt:MediaUri><tt:Uri>http://%s/snapshot.jpg</tt:Uri>"
+          "<tt:InvalidAfterConnect>false</tt:InvalidAfterConnect><tt:InvalidAfterReboot>false</tt:InvalidAfterReboot>"
+          "<tt:Timeout>PT0S</tt:Timeout></trt:MediaUri></trt:GetSnapshotUriResponse>",
+          ip);
+}
+
 void get_video_sources(Xml &x, const char *) {
     x.add("<trt:GetVideoSourcesResponse><trt:VideoSources token=\"vs1\"><tt:Framerate>%d</tt:Framerate>"
           "<tt:Resolution><tt:Width>%d</tt:Width><tt:Height>%d</tt:Height></tt:Resolution></trt:VideoSources>"
@@ -302,6 +309,7 @@ const Route ROUTES[] = {
     {"GetProfiles", get_profiles},
     {"GetProfile", get_profile},
     {"GetStreamUri", get_stream_uri},
+    {"GetSnapshotUri", get_snapshot_uri},
     {"GetVideoSources", get_video_sources},
 };
 

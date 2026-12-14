@@ -1,7 +1,7 @@
 #include "app/status_led.h"
 
-#include <stdio.h>
 #include <stdint.h>
+#include <sys/cdefs.h>
 
 #include <FreeRTOS.h>
 #include <task.h>

@@ -3,15 +3,15 @@
 
     const rtspUrl = `rtsp://${location.hostname}/`;
 
-    // The camera has one viewer at a time: while an RTSP client holds it the stream fails, and it is
-    // tried again until it plays.
+    // A stream that fails (the camera did not start, or every viewer slot is taken) is tried again until
+    // it plays.
     let streamSrc = "/stream";
     let streamFailed = false;
     let retryTimer = null;
 
     let stats = null;
     let fps = null;
-    let last = null; // the previous sample, for the rate
+    let last = null; // the previous sample of the camera frames, for the rate
 
     let copyMessage = null;
 
@@ -32,12 +32,12 @@
             stats = await response.json();
 
             const now = performance.now();
-            if (last && stats.viewer && stats.viewer === last.viewer && stats.frames >= last.frames) {
-                fps = (stats.frames - last.frames) * 1000 / (now - last.time);
+            if (last && stats.running && stats.camera_frames >= last.frames) {
+                fps = (stats.camera_frames - last.frames) * 1000 / (now - last.time);
             } else {
                 fps = null;
             }
-            last = {viewer: stats.viewer, frames: stats.frames, time: now};
+            last = stats.running ? {frames: stats.camera_frames, time: now} : null;
         } catch (err) {
             console.error(err.message);
         }
@@ -75,19 +75,13 @@
         const minutes = Math.floor(seconds / 60);
         return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
     };
+
+    const viewerNames = {web: "web", rtsp: "RTSP", snapshot: "snapshot"};
 </script>
 
 <div class="camera">
     {#if streamFailed}
-        <div class="busy">
-            {#if stats && stats.viewer === "rtsp"}
-                The camera is in use: RTSP, {stats.peer ?? "unknown address"}
-            {:else if stats && stats.viewer === "web"}
-                The camera is in use: web, {stats.peer ?? "unknown address"}
-            {:else}
-                No video, trying again...
-            {/if}
-        </div>
+        <div class="busy">No video, trying again...</div>
     {/if}
     <img src={streamSrc} alt="Camera stream" width="640" height="480" class:hidden={streamFailed}
          onerror={onStreamError}>
@@ -105,15 +99,18 @@
 {#if stats}
     <div class="group mono">
         <div>Sensor: {stats.sensor ?? "not started yet"}</div>
-        {#if stats.viewer}
-            <div>Viewer: {stats.viewer === "rtsp" ? "RTSP" : "web"}, {stats.peer ?? "unknown address"}</div>
-            <div>Session: {formatElapsed(stats.elapsed_ms)}</div>
-            <div>Frames sent: {stats.frames}{fps != null ? `, ${fps.toFixed(1)} fps` : ""}</div>
-            <div>Camera frames: {stats.camera_frames}, lost {stats.camera_lost}</div>
+        {#if stats.running}
+            <div>Camera frames: {stats.camera_frames}, lost {stats.camera_lost}{fps != null ? `, ${fps.toFixed(1)} fps` : ""}</div>
             <div>Last frame: {(stats.frame_bytes / 1024).toFixed(1)} KiB</div>
         {:else}
-            <div>Viewer: none</div>
+            <div>Camera: off</div>
         {/if}
+        <h4>Viewers</h4>
+        {#each stats.viewers as v}
+            <div>{viewerNames[v.viewer] ?? v.viewer}, {v.peer ?? "unknown address"}: {formatElapsed(v.elapsed_ms)}, {v.frames} frames</div>
+        {:else}
+            <div>none</div>
+        {/each}
     </div>
 {/if}
 
@@ -146,5 +143,11 @@
 
     .mono {
         font-family: monospace;
+    }
+
+    h4 {
+        margin: .5em 0 0 0;
+        font-size: 1em;
+        font-weight: normal;
     }
 </style>

@@ -31,6 +31,8 @@ constexpr int      SEND_TIMEOUT_S  = 5;
 constexpr int      IDLE_TIMEOUT_S  = 60;
 // Without frames nothing is sent, so a client that vanished would go unnoticed and hold the camera.
 constexpr uint32_t FRAME_WAIT_MS = 3000;
+// The first frame waits for the camera to start, about 2 s.
+constexpr uint32_t FIRST_FRAME_MS = 5000;
 constexpr size_t   RX_SIZE       = 768;
 constexpr size_t   TX_SIZE       = 768;
 
@@ -52,6 +54,7 @@ struct Session {
     bool    setup;
     bool    playing;
     bool    paused;
+    int     viewer;  // of camera_source, while playing
     bool    udp;     // RTP goes over `link`, not over the RTSP connection
     uint8_t channel; // the RTP channel of the '$' framing
     RtpUdp  link;
@@ -259,13 +262,12 @@ bool play(Session &s, const int cseq, const char *session_header) {
         return respond(s, cseq, 200, "OK", session_header);
     }
 
-    const CameraOpen open = camera_source_open(Viewer::Rtsp, lwip_ntohl(s.peer));
-    if (open == CameraOpen::Busy) return respond(s, cseq, 503, "Service Unavailable");
-    if (open == CameraOpen::Failed) return respond(s, cseq, 500, "Internal Server Error");
+    s.viewer = camera_source_attach(Viewer::Rtsp, lwip_ntohl(s.peer));
+    if (s.viewer < 0) return respond(s, cseq, 503, "Service Unavailable");
 
     char headers[96];
     snprintf(headers, sizeof(headers), "%sRange: npt=0.000-\r\n", session_header);
-    s.playing = true; // the camera is closed with the session, whatever happens to the response
+    s.playing = true; // the viewer is detached with the session, whatever happens to the response
     return respond(s, cseq, 200, "OK", headers);
 }
 
@@ -406,6 +408,7 @@ bool pump_input(Session &s, const bool wait) {
 void stream_frames(Session &s) {
     uint32_t         sent    = 0;
     uint32_t         skipped = 0;
+    uint32_t         seq     = 0;
     const TickType_t started = xTaskGetTickCount();
 
     // While paused only the client is listened to, with a wait instead of a frame to pace the loop.
@@ -413,7 +416,7 @@ void stream_frames(Session &s) {
         if (s.paused) continue;
 
         const uint8_t *frame;
-        const int      size = camera_source_read_frame(&frame, FRAME_WAIT_MS);
+        const int      size = camera_source_acquire(s.viewer, &frame, &seq, seq == 0 ? FIRST_FRAME_MS : FRAME_WAIT_MS);
         if (size < 0) {
             printf("[rtsp] no frame: %s\r\n", camera_strerror(size));
             break;
@@ -421,6 +424,7 @@ void stream_frames(Session &s) {
 
         const uint32_t timestamp = static_cast<uint32_t>(xTaskGetTickCount()) * RTP_PER_TICK;
         const RtpSend  result    = rtp_jpeg_send_frame(s.sender, frame, static_cast<size_t>(size), timestamp);
+        camera_source_release(s.viewer);
         if (result == RtpSend::Failed) break;
         if (result == RtpSend::Unsupported) {
             if (skipped++ == 0) printf("[rtsp] a frame is not in a form RTP/JPEG carries, skipped\r\n");
@@ -473,7 +477,7 @@ void run_session(const int fd) {
     }
     if (s.playing) {
         stream_frames(s);
-        camera_source_close();
+        camera_source_detach(s.viewer);
     }
     if (s.udp) rtp_udp_close(s.link);
 
