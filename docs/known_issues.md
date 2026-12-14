@@ -590,6 +590,25 @@ nothing in the source tree references the driver.
 Fix: add `add_subdirectory(hardware_pwm)` to
 `src/platform/drivers/CMakeLists.txt`.
 
+### Arch10. The 802.11r MDE fix is a link-time wrap, not a patch of `libip_7221u.a`
+
+Files: `src/platform/port_wifi/glue/no_ft_mde.c`,
+`src/platform/port_wifi/CMakeLists.txt` (`-Wl,--wrap=me_extract_mobility_domain`).
+
+An AP that advertises PSK + FT-PSK with a Mobility Domain element refuses the
+association with status 43, because `me_build_associate_req()` appends the MDE that
+`me_extract_mobility_domain()` saved from the scan (PR #7). The fix wraps
+`me_extract_mobility_domain()` so it always reports "no MDE". The fix belongs in the
+archive itself, as a patch of `libip_7221u.a`.
+
+Fix: in `me_mgmtframe.o`, section `.text.me_extract_mobility_domain`, replace the word
+at offset `0x10`, `cmp r0, #0` (`e3500000`), with `movs r0, #0` (`e3b00000`). The
+function then always takes its "MDE not found" path and stores zeros at `+0x8c` and
+`+0x8e`, as the wrapper does. The only relocation in that section is the `bl
+mac_ie_find` at `0x0c`, so the patched word is not rewritten at link time. Then remove
+`glue/no_ft_mde.c` and the `--wrap` option, and update `docs/wifi_port_vs_vendor.md`,
+which says the archive is byte-identical to the vendor one.
+
 ---
 
 ## Index of fixed issues
