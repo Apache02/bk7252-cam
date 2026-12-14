@@ -82,7 +82,7 @@ bool camera_stream_at_end(const camera_stream_t *stream); // true once the last 
 
 typedef struct {
     uint32_t frames;           // frames the encoder finished since camera_start()
-    uint32_t frames_lost;      // of those, frames that were damaged or arrived unsynced and cannot be read
+    uint32_t frames_lost;      // of those, frames that were damaged and cannot be read; the partial frame the capture starts in is not counted
     uint32_t last_frame_bytes; // size of the last finished frame as counted by the encoder; 0 before the first
 } camera_stats_t;
 

@@ -259,7 +259,7 @@ bool play(Session &s, const int cseq, const char *session_header) {
         return respond(s, cseq, 200, "OK", session_header);
     }
 
-    const CameraOpen open = camera_source_open();
+    const CameraOpen open = camera_source_open(Viewer::Rtsp, lwip_ntohl(s.peer));
     if (open == CameraOpen::Busy) return respond(s, cseq, 503, "Service Unavailable");
     if (open == CameraOpen::Failed) return respond(s, cseq, 500, "Internal Server Error");
 

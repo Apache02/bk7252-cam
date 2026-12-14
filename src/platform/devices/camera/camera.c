@@ -333,10 +333,13 @@ int camera_start(const camera_config_t *config) {
     jpeg_init();
     jpeg_register_end_frame_handler(end_frame_handler);
 
-    const camera_sensor_t *found     = NULL;
-    bool                   i2c_ready = false;
+    // The sensor found last time is tried first, so a restart does not probe the others.
+    static size_t          last_found = 0;
+    const camera_sensor_t *found      = NULL;
+    bool                   i2c_ready  = false;
     for (size_t i = 0; i < camera_sensor_count && found == NULL; i++) {
-        const camera_sensor_t *candidate = camera_sensors[i];
+        const size_t           index     = (last_found + i) % camera_sensor_count;
+        const camera_sensor_t *candidate = camera_sensors[index];
         if (config->sensor != NULL && strcmp(config->sensor, candidate->name) != 0) continue;
 
         encoder_start(candidate);
@@ -347,7 +350,8 @@ int camera_start(const camera_config_t *config) {
         }
 
         if (wait_for_sensor(candidate)) {
-            found = candidate;
+            found      = candidate;
+            last_found = index;
         } else {
             jpeg_disable();
             jpeg_power_down();

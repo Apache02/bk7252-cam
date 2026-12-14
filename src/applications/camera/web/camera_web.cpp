@@ -12,6 +12,7 @@
 
 #include "board.h"
 #include "device/camera.h"
+#include "device/soft_rtc.h"
 
 #include "app/camera_source.h"
 #include "app/config.h"
@@ -20,6 +21,7 @@
 #include "app/main_task.h"
 #include "app/version.h"
 #include "hardware/wdt.h"
+#include "wifi/ap.h"
 #include "wifi/scan.h"
 #include "wifi/sta.h"
 
@@ -81,8 +83,8 @@ static void stream_frames(http_response_t *response) {
            static_cast<unsigned long>(stats.frames));
 }
 
-static void serve_stream(__unused const http_request_t *request, http_response_t *response, __unused void *user) {
-    const CameraOpen open = camera_source_open();
+static void serve_stream(const http_request_t *request, http_response_t *response, __unused void *user) {
+    const CameraOpen open = camera_source_open(Viewer::Web, request->peer_address);
     if (open != CameraOpen::Opened) {
         http_response_set_status(response, open == CameraOpen::Busy ? 503 : 500);
         http_respond_string(response, "");
@@ -97,7 +99,7 @@ static void serve_stream(__unused const http_request_t *request, http_response_t
 #endif // CAMERA_I2C
 
 // The config as JSON, with room for every field written at its longest.
-#define CONFIG_JSON_MAX 1024
+#define CONFIG_JSON_MAX 1280
 
 static void respond_error(http_response_t *response, int status, const char *message) {
     http_response_set_status(response, status);
@@ -204,17 +206,93 @@ static void format_network(char *out, const size_t size) {
     }
 }
 
+// A signed number, or null when `known` is false.
+struct NumberText {
+    char text[12];
+};
+
+static NumberText number_or_null(const bool known, const long value) {
+    NumberText out;
+    if (known) {
+        snprintf(out.text, sizeof(out.text), "%ld", value);
+    } else {
+        snprintf(out.text, sizeof(out.text), "null");
+    }
+    return out;
+}
+
 static void serve_system_info(__unused const http_request_t *request, http_response_t *response, __unused void *user) {
     char network[NETWORK_JSON_MAX];
     format_network(network, sizeof(network));
 
-    char buf[200];
-    snprintf(buf, sizeof(buf), "{\"version\": \"%s\",\"board\": \"%s\",\"network\": %s}", get_version(),
-             get_board_name(), network);
+    int8_t     rssi        = 0;
+    uint8_t    sta_channel = 0;
+    const bool joined      = wifi_sta_get_signal(&rssi, &sta_channel);
+    const bool ap_up       = wifi_ap_is_up();
+
+    char buf[320];
+    snprintf(buf, sizeof(buf),
+             "{\"version\": \"%s\", \"board\": \"%s\", \"uptime_s\": %lu, \"free_heap\": %lu, \"network\": %s, "
+             "\"rssi\": %s, \"sta_channel\": %s, \"ap_channel\": %s}",
+             get_version(), get_board_name(), static_cast<unsigned long>(rtc_get_uptime()),
+             static_cast<unsigned long>(xPortGetFreeHeapSize()), network, number_or_null(joined, rssi).text,
+             number_or_null(joined, sta_channel).text, number_or_null(ap_up, g_config.ap_channel).text);
 
     http_response_set_content_type(response, "application/json");
     http_respond_string(response, buf);
 }
+
+#ifdef CAMERA_I2C
+// clang-format off
+static const char *viewer_name(const Viewer viewer) {
+    switch (viewer) {
+        case Viewer::None: return nullptr;
+        case Viewer::Web: return "web";
+        case Viewer::Rtsp: return "rtsp";
+    }
+    return nullptr;
+}
+// clang-format on
+
+// A string in quotes, or null.
+struct QuotedText {
+    char text[40];
+};
+
+static QuotedText quoted_or_null(const char *value) {
+    QuotedText out;
+    if (value) {
+        snprintf(out.text, sizeof(out.text), "\"%s\"", value);
+    } else {
+        snprintf(out.text, sizeof(out.text), "null");
+    }
+    return out;
+}
+
+// Who holds the camera and how the stream goes. The counts are since the camera was opened.
+static void serve_stats(__unused const http_request_t *request, http_response_t *response, __unused void *user) {
+    const CameraSession session = camera_source_session();
+    const bool          open    = session.viewer != Viewer::None;
+
+    camera_stats_t stats;
+    camera_get_stats(&stats);
+
+    const uint32_t elapsed_ms = open ? pdTICKS_TO_MS(static_cast<uint32_t>(xTaskGetTickCount() - session.started)) : 0;
+
+    char buf[320];
+    snprintf(buf, sizeof(buf),
+             "{\"sensor\": %s, \"viewer\": %s, \"peer\": %s, \"elapsed_ms\": %lu, \"frames\": %lu, "
+             "\"camera_frames\": %lu, \"camera_lost\": %lu, \"frame_bytes\": %lu}",
+             quoted_or_null(camera_source_sensor()).text, quoted_or_null(viewer_name(session.viewer)).text,
+             quoted_or_null(open && session.peer ? format_ip(session.peer).text : nullptr).text,
+             static_cast<unsigned long>(elapsed_ms), static_cast<unsigned long>(session.frames),
+             static_cast<unsigned long>(stats.frames), static_cast<unsigned long>(stats.frames_lost),
+             static_cast<unsigned long>(stats.last_frame_bytes));
+
+    http_response_set_content_type(response, "application/json");
+    http_respond_string(response, buf);
+}
+#endif // CAMERA_I2C
 
 static void set_config(const Config &config) {
     taskENTER_CRITICAL();
@@ -392,6 +470,7 @@ void camera_web_start() {
 #ifdef CAMERA_I2C
         // camera stream
         {"GET", "/stream", serve_stream, nullptr},
+        {"GET", "/stats.json", serve_stats, nullptr},
         // onvif
         {"POST", "/onvif/device_service", onvif_service, nullptr},
         {"POST", "/onvif/media_service", onvif_service, nullptr},

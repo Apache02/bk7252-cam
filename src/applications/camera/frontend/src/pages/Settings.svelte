@@ -65,6 +65,12 @@
         <div class="group">
             <div class="input">
                 <label>
+                    Camera name<br>
+                    <input bind:value={data.name} required maxlength="32"/>
+                </label>
+            </div>
+            <div class="input">
+                <label>
                     MAC<br>
                     <input bind:value={data.mac} disabled={true}/>
                 </label>

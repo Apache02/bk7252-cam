@@ -215,6 +215,7 @@ bool skip_value(Reader &r) {
 
 bool read_field(Reader &r, const char *key, Config &config) {
     if (!strcmp(key, "mac")) return read_mac(r, config.mac);
+    if (!strcmp(key, "name")) return read_string(r, config.name, sizeof(config.name));
 
     if (!strcmp(key, "ap_ssid")) return read_string(r, config.ap_ssid, sizeof(config.ap_ssid));
     if (!strcmp(key, "ap_channel")) {
@@ -238,6 +239,7 @@ bool read_field(Reader &r, const char *key, Config &config) {
 // Ranges that the radio would refuse later.
 bool is_valid(const Config &config) {
     if (!config_mac_is_valid(config.mac)) return false;
+    if (config.name[0] == '\0') return false;
     if (config.ap_ssid[0] == '\0') return false;
     if (config.ap_channel < 1 || config.ap_channel > 14) return false;
 
@@ -257,6 +259,7 @@ size_t config_to_json(const Config &config, char *buf, size_t size) {
 
     w.put('{');
     w.field("mac", mac);
+    w.field("name", config.name);
     w.field("ap_ssid", config.ap_ssid);
     w.field("ap_channel", static_cast<uint32_t>(config.ap_channel));
     w.field("ap_enabled", config.ap_enabled);

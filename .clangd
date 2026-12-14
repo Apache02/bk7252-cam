@@ -1,0 +1,5 @@
+CompileFlags:
+  # GCC-only flag, unknown to clang.
+  Remove: [-mthumb-interwork]
+Diagnostics:
+  UnusedIncludes: None

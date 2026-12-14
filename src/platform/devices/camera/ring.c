@@ -34,6 +34,7 @@ int ring_core_init(ring_core_t *core, struct ringbuf *rb, const size_t chunk) {
 void ring_core_start(ring_core_t *core, const size_t first_cursor) {
     memset(core->frames, 0, sizeof(core->frames));
     core->cur_id = 0;
+    core->synced = false;
     core->lost   = 0;
     core->rb->in = first_cursor;
 }
@@ -63,6 +64,7 @@ static void begin_frame(ring_core_t *core, const size_t start) {
     core->last_id++;
     if (core->last_id == 0) core->last_id = 1;
     core->cur_id = core->last_id;
+    core->synced = true;
 
     ring_frame_t *frame = slot(core, core->cur_id);
     frame->id           = core->cur_id;
@@ -77,7 +79,8 @@ size_t ring_core_on_frame_end(ring_core_t *core, const size_t past_in, const siz
     const size_t next        = align_up(core, written_end);
 
     if (core->cur_id == 0) {
-        core->lost++;
+        // The capture starts inside a frame, so the first end is not a loss.
+        if (core->synced) core->lost++;
     } else {
         ring_frame_t *frame = slot(core, core->cur_id);
         const size_t  start = frame->start;
