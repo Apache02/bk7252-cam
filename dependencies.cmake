@@ -43,7 +43,8 @@ FetchContent_Declare(
         tlsf
         GIT_REPOSITORY  https://github.com/mattconte/tlsf.git
         GIT_TAG         deff9ab509341f264addbd3c8ada533678591905
-        GIT_SHALLOW     TRUE
+        # A commit, not a tag: a shallow clone sees only the branch head, so it fails once upstream moves on.
+        GIT_SHALLOW     FALSE
         SOURCE_SUBDIR   no_cmake
 )
 FetchContent_MakeAvailable(tlsf)
