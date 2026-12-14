@@ -51,6 +51,7 @@ target_sources(port_wifi INTERFACE
     glue/platform_glue.c
     glue/power_save.c
     glue/wifi_mgmt.c
+    glue/no_ft_mde.c
 )
 
 # platform_stdio_* is deliberately absent: nearly every source includes debug.h
@@ -71,5 +72,8 @@ target_link_libraries(port_wifi INTERFACE
     hardware_intc
     hardware_random # the handshake's SNonce
 )
+
+# See glue/no_ft_mde.c: keeps the LMAC from sending an 802.11r MDE.
+target_link_options(port_wifi INTERFACE -Wl,--wrap=me_extract_mobility_domain)
 
 add_subdirectory(shell_commands)
