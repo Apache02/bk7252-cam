@@ -26,9 +26,12 @@
 #include "wifi/sta.h"
 
 #define HTTP_PORT    80
-#define HTTP_WORKERS 2
+// A stream holds a worker for as long as it lasts; one more for the page, stats and snapshots.
+#define HTTP_WORKERS 3
 // Without frames nothing is sent, so a closed connection would go unnoticed and hold the stream.
 #define FRAME_IDLE_MS 3000
+// The first frame waits for the camera to start, about 2 s.
+#define FIRST_FRAME_MS 5000
 
 #define BOUNDARY "frame"
 
@@ -45,13 +48,14 @@ static void serve_app(__unused const http_request_t *request, http_response_t *r
 #ifdef CAMERA_I2C
 // Each part needs its length up front, so a whole frame is copied out of the ring first. The next frame is
 // always a fresh one, so a slow client sees the present instead of a growing delay.
-static void stream_frames(http_response_t *response) {
+static void stream_frames(http_response_t *response, const int viewer) {
     uint32_t         sent    = 0;
+    uint32_t         seq     = 0;
     const TickType_t started = xTaskGetTickCount();
 
     for (;;) {
         const uint8_t *frame;
-        const int      size = camera_source_read_frame(&frame, FRAME_IDLE_MS);
+        const int      size = camera_source_acquire(viewer, &frame, &seq, sent == 0 ? FIRST_FRAME_MS : FRAME_IDLE_MS);
         if (size < 0) {
             printf("[http] no frame: %s\r\n", camera_strerror(size));
             break;
@@ -67,6 +71,7 @@ static void stream_frames(http_response_t *response) {
 
         http_response_set_more(response, true);
         bool ok = http_respond_binary(response, part, len) && http_respond_binary(response, frame, size);
+        camera_source_release(viewer);
         http_response_set_more(response, false);
         ok = ok && http_respond_string(response, "\r\n");
 
@@ -83,18 +88,41 @@ static void stream_frames(http_response_t *response) {
            static_cast<unsigned long>(stats.frames));
 }
 
+// One frame taken after the request came, the next one the camera makes.
+static void serve_snapshot(const http_request_t *request, http_response_t *response, __unused void *user) {
+    const int viewer = camera_source_attach(Viewer::Snapshot, request->peer_address);
+    if (viewer < 0) {
+        http_response_set_status(response, 503);
+        http_respond_string(response, "");
+        return;
+    }
+
+    const uint8_t *frame;
+    uint32_t       seq  = 0;
+    const int      size = camera_source_acquire(viewer, &frame, &seq, FIRST_FRAME_MS);
+    if (size < 0) {
+        http_response_set_status(response, size == -ETIMEDOUT ? 503 : 500);
+        http_respond_string(response, "");
+    } else {
+        http_response_set_content_type(response, "image/jpeg");
+        http_respond_binary(response, frame, static_cast<uint32_t>(size));
+        camera_source_release(viewer);
+    }
+    camera_source_detach(viewer);
+}
+
 static void serve_stream(const http_request_t *request, http_response_t *response, __unused void *user) {
-    const CameraOpen open = camera_source_open(Viewer::Web, request->peer_address);
-    if (open != CameraOpen::Opened) {
-        http_response_set_status(response, open == CameraOpen::Busy ? 503 : 500);
+    const int viewer = camera_source_attach(Viewer::Web, request->peer_address);
+    if (viewer < 0) {
+        http_response_set_status(response, 503);
         http_respond_string(response, "");
         return;
     }
 
     http_response_set_content_type(response, "multipart/x-mixed-replace; boundary=" BOUNDARY);
     http_response_omit_content_length(response);
-    stream_frames(response);
-    camera_source_close();
+    stream_frames(response, viewer);
+    camera_source_detach(viewer);
 }
 #endif // CAMERA_I2C
 
@@ -249,6 +277,7 @@ static const char *viewer_name(const Viewer viewer) {
         case Viewer::None: return nullptr;
         case Viewer::Web: return "web";
         case Viewer::Rtsp: return "rtsp";
+        case Viewer::Snapshot: return "snapshot";
     }
     return nullptr;
 }
@@ -271,23 +300,34 @@ static QuotedText quoted_or_null(const char *value) {
 
 // Who holds the camera and how the stream goes. The counts are since the camera was opened.
 static void serve_stats(__unused const http_request_t *request, http_response_t *response, __unused void *user) {
-    const CameraSession session = camera_source_session();
-    const bool          open    = session.viewer != Viewer::None;
+    ViewerInfo   viewers[CAMERA_VIEWERS_MAX];
+    const size_t count = camera_source_viewers(viewers, CAMERA_VIEWERS_MAX);
 
+    camera_info_t  info;
+    const bool     running = camera_get_info(&info) == 0;
     camera_stats_t stats;
     camera_get_stats(&stats);
 
-    const uint32_t elapsed_ms = open ? pdTICKS_TO_MS(static_cast<uint32_t>(xTaskGetTickCount() - session.started)) : 0;
+    char   buf[640];
+    size_t used = static_cast<size_t>(
+        snprintf(buf, sizeof(buf),
+                 "{\"sensor\": %s, \"running\": %s, \"camera_frames\": %lu, \"camera_lost\": %lu, "
+                 "\"frame_bytes\": %lu, \"viewers\": [",
+                 quoted_or_null(camera_source_sensor()).text, running ? "true" : "false",
+                 static_cast<unsigned long>(stats.frames), static_cast<unsigned long>(stats.frames_lost),
+                 static_cast<unsigned long>(stats.last_frame_bytes)));
 
-    char buf[320];
-    snprintf(buf, sizeof(buf),
-             "{\"sensor\": %s, \"viewer\": %s, \"peer\": %s, \"elapsed_ms\": %lu, \"frames\": %lu, "
-             "\"camera_frames\": %lu, \"camera_lost\": %lu, \"frame_bytes\": %lu}",
-             quoted_or_null(camera_source_sensor()).text, quoted_or_null(viewer_name(session.viewer)).text,
-             quoted_or_null(open && session.peer ? format_ip(session.peer).text : nullptr).text,
-             static_cast<unsigned long>(elapsed_ms), static_cast<unsigned long>(session.frames),
-             static_cast<unsigned long>(stats.frames), static_cast<unsigned long>(stats.frames_lost),
-             static_cast<unsigned long>(stats.last_frame_bytes));
+    const TickType_t now = xTaskGetTickCount();
+    for (size_t i = 0; i < count && used < sizeof(buf); i++) {
+        const ViewerInfo &v = viewers[i];
+        used += static_cast<size_t>(snprintf(
+            buf + used, sizeof(buf) - used,
+            "%s{\"viewer\": %s, \"peer\": %s, \"elapsed_ms\": %lu, \"frames\": %lu}", i ? ", " : "",
+            quoted_or_null(viewer_name(v.viewer)).text, quoted_or_null(v.peer ? format_ip(v.peer).text : nullptr).text,
+            static_cast<unsigned long>(pdTICKS_TO_MS(static_cast<uint32_t>(now - v.started))),
+            static_cast<unsigned long>(v.frames)));
+    }
+    if (used < sizeof(buf)) snprintf(buf + used, sizeof(buf) - used, "]}");
 
     http_response_set_content_type(response, "application/json");
     http_respond_string(response, buf);
@@ -471,6 +511,7 @@ void camera_web_start() {
         // camera stream
         {"GET", "/stream", serve_stream, nullptr},
         {"GET", "/stats.json", serve_stats, nullptr},
+        {"GET", "/snapshot.jpg", serve_snapshot, nullptr},
         // onvif
         {"POST", "/onvif/device_service", onvif_service, nullptr},
         {"POST", "/onvif/media_service", onvif_service, nullptr},

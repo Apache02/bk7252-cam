@@ -32,20 +32,24 @@ const response_system = {
 
 const started = Date.now()
 
-// The camera alternates between the web page and an RTSP client every 20 s, so both views can be seen.
-const rtspHoldsCamera = () => Math.floor((Date.now() - started) / 20000) % 2 === 1
+// An RTSP client comes and goes every 20 s; every other 20 s the stream fails, so the retry can be seen.
+const phase = () => Math.floor((Date.now() - started) / 20000) % 4
+const streamFails = () => phase() === 3
 
 const response_stats = () => {
-    const elapsed_ms = (Date.now() - started) % 20000
+    const elapsed_ms = Date.now() - started
+    const viewers = [{viewer: 'web', peer: '127.0.0.1', elapsed_ms, frames: Math.floor(elapsed_ms / 100)}]
+    if (phase() === 1) {
+        const rtsp_ms = elapsed_ms % 20000
+        viewers.push({viewer: 'rtsp', peer: '192.168.1.20', elapsed_ms: rtsp_ms, frames: Math.floor(rtsp_ms / 100)})
+    }
     return {
         sensor: 'hi704',
-        viewer: rtspHoldsCamera() ? 'rtsp' : 'web',
-        peer: rtspHoldsCamera() ? '192.168.1.20' : '127.0.0.1',
-        elapsed_ms,
-        frames: Math.floor(elapsed_ms / 125),
+        running: true,
         camera_frames: Math.floor(elapsed_ms / 100),
         camera_lost: 0,
         frame_bytes: 38000 + Math.floor(Math.random() * 6000),
+        viewers,
     }
 }
 
@@ -69,11 +73,16 @@ const mockDevice = () => ({
     name: "mock-device",
     configureServer(server) {
         server.middlewares.use("/stream", (req, res) => {
-            if (rtspHoldsCamera()) {
+            if (streamFails()) {
                 res.statusCode = 503
                 res.end()
                 return
             }
+            res.setHeader("Content-Type", "image/svg+xml")
+            res.end(frame)
+        })
+
+        server.middlewares.use("/snapshot.jpg", (req, res) => {
             res.setHeader("Content-Type", "image/svg+xml")
             res.end(frame)
         })
