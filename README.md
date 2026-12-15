@@ -6,24 +6,30 @@ without the vendor SDK. Work in progress.
 After flashing, the camera starts its own Wi-Fi network named `Beken-xxxxxx` (open, no password).
 Connect to it and open <http://192.168.4.1/> in a browser. The page has three tabs:
 
-- **Settings** (opens first) — the camera's own network (on/off and name), the Wi-Fi network it
-  should join (on/off, name and password), the telnet console and the LED. The camera's MAC
+- **Settings** (opens first) — the camera name, its own network (on/off and name), the Wi-Fi network
+  it should join (on/off, name and password), the telnet console and the LED. The camera's MAC
   address is shown here.
 - **Camera** — live video.
 - **System** — firmware version, reboot, reset the settings.
 
 The video is also served over RTSP at `rtsp://<camera address>/`, carried over TCP or UDP, for
-example `ffplay rtsp://192.168.4.1/`. One viewer at a time: while the
-**Camera** tab or a player shows the video, another one gets an error.
+example `ffplay rtsp://192.168.4.1/`. Several viewers can watch at the same time, for example a
+browser and a player, but only one of them over RTSP.
 
 ---
 
 ## What you need
 
-- An A9 camera board, version `A9_B_V1_3` or `A9_20211124` (GC0329 sensor). Other boards are
-  not supported.
-- A 3.3 V USB–UART adapter connected to the console UART of the board (TX, RX, GND), UART2 on
-  `A9_B_V1_3`, UART1 on `A9_20211124`.
+- One of these camera boards. The name is the one used in the firmware file names.
+
+  | Board | Printed on the board | Console UART |
+  |---|---|---|
+  | `A9_B_V1_3` | `A9_B / V1.3_2205i6` | UART2 |
+  | `A9_20211124` | `20211124` | UART1 |
+  | `HB6_V1_0D211115` | `HB6 / V1.0D211115` | UART1 |
+
+  Supported camera sensors: HI704, GC0310, GC0311, GC0329.
+- A 3.3 V USB–UART adapter connected to the console UART of the board (TX, RX, GND).
 - A Linux shell with Python 3 (on Windows: WSL2). The Python packages are listed in
   `tools/flasher/requirements.txt`.
 - The flashing tools from this repository:
@@ -31,11 +37,12 @@ example `ffplay rtsp://192.168.4.1/`. One viewer at a time: while the
   git clone https://github.com/Apache02/bk7252-cam.git
   cd bk7252-cam
   ```
-- The firmware image `camera-A9_B_V1_3-<version>_crc.bin` from the
+- The firmware image for your board, `camera-<board>-<version>_crc.bin`, from the
   [releases page](https://github.com/Apache02/bk7252-cam/releases).
 
-The camera keeps its factory bootloader. Only the application is replaced, so the factory firmware
-can always be put back from a backup.
+The camera keeps its factory bootloader, and flashing replaces only the application. The new
+firmware also keeps its settings in the last 4 KB of the first 2 MB of flash (`0x1FF000`), where the
+factory firmware may have its own data. So back up the whole flash too, not only the application.
 
 ---
 
@@ -44,17 +51,19 @@ can always be put back from a backup.
 `<port>` is the serial port of the adapter. It depends on the system, usually it is `/dev/ttyUSB0`.
 The tools use that one by default, so `--port` is only needed when the port is different.
 
-**1. Back up the factory firmware.** This is the only way back, so do not skip it. Keep the file.
+**1. Back up the factory firmware.** This is the only way back, so do not skip it. Keep both files:
+the application, and the first 2 MB of flash with the factory data.
 
 ```sh
 mkdir -p backups
 tools/flasher/uartreader --port <port> --segment app -o backups/app_original_crc.bin
+tools/flasher/uartreader --port <port> --segment full2m -o backups/full_original_crc.bin
 ```
 
 **2. Flash the camera firmware.**
 
 ```sh
-tools/flasher/uartprogram --port <port> --segment app camera-A9_B_V1_3-<version>_crc.bin
+tools/flasher/uartprogram --port <port> --segment app camera-<board>-<version>_crc.bin
 ```
 
 **3. Open the camera's Wi-Fi network** `Beken-xxxxxx` and go to <http://192.168.4.1/>. The video is
