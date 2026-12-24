@@ -37,6 +37,7 @@ constexpr uint32_t CAMERA_STOP_MS = 15000;
 // The time is checked between pieces.
 constexpr uint32_t UPLOAD_MS   = 120000;
 constexpr uint32_t DRAIN_MS    = 10000;
+constexpr uint32_t REPLY_MS    = 3000;
 constexpr uint32_t PIECE_BYTES = 512;
 
 struct PackageHeader {
@@ -271,7 +272,8 @@ void ota_service(const http_request_t *request, http_response_t *response, __unu
     respond(response, result);
 
     if (result.status == 200) {
-        vTaskDelay(pdMS_TO_TICKS(500));
+        // A lost segment of the answer has to be sent again before the reboot drops the link.
+        vTaskDelay(pdMS_TO_TICKS(REPLY_MS));
         taskENTER_CRITICAL();
         wdt_reboot(1000);
         taskEXIT_CRITICAL();
