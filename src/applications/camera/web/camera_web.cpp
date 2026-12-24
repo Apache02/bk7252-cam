@@ -53,8 +53,20 @@ static void stream_frames(http_response_t *response, const int viewer) {
     uint32_t         sent    = 0;
     uint32_t         seq     = 0;
     const TickType_t started = xTaskGetTickCount();
+    TickType_t       due     = started;
 
     for (;;) {
+        // The deadline advances by whole periods, so the average holds the cap. A late stream starts over
+        // from now instead of catching up in a burst.
+        const TickType_t now = xTaskGetTickCount();
+        if (static_cast<int32_t>(due - now) > 0)
+            vTaskDelay(due - now);
+        else
+            due = now;
+        // Read on every frame, so a new setting applies to a running stream.
+        const uint8_t fps = g_config.stream_fps;
+        due += fps ? pdMS_TO_TICKS(1000 / fps) : 0;
+
         const uint8_t *frame;
         const int      size = camera_source_acquire(viewer, &frame, &seq, sent == 0 ? FIRST_FRAME_MS : FRAME_IDLE_MS);
         if (size < 0) {

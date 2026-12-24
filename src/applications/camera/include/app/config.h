@@ -5,6 +5,7 @@
 #define CONFIG_SSID_MAX     32
 #define CONFIG_PASSWORD_MAX 63
 #define CONFIG_NAME_MAX     32
+#define CONFIG_STREAM_FPS_MAX 30
 
 struct Config {
     uint8_t mac[6];
@@ -20,6 +21,7 @@ struct Config {
     // other
     bool    led_enabled;
     bool    telnet_enabled;
+    uint8_t stream_fps; // cap of the MJPEG web stream, 0 = no cap
 };
 
 extern Config g_config;

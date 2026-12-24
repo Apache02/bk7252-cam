@@ -137,6 +137,15 @@
             </div>
         </div>
 
+        <div class="group">
+            <div class="input">
+                <label>
+                    Web stream FPS limit (0 = no limit)<br>
+                    <input type="number" bind:value={data.stream_fps} required min="0" max="30" step="1"/>
+                </label>
+            </div>
+        </div>
+
         <div class="controls">
             <button type="submit" disabled={saving}>Save</button>
             {#if saveMessage}
