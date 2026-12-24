@@ -38,8 +38,16 @@ extern sctrl_vddram_volt_t camera_power_no_volt(void)
 #ifndef CAMERA_POWER_GPIO_PIN
 #define CAMERA_POWER_GPIO_PIN camera_power_no_pin()
 #endif
-#ifndef CAMERA_POWER_VDDRAM_VOLT
+// A "GPIO_UP" or "GPIO_DOWN" board that also defines CAMERA_POWER_VDDRAM_VOLT gets both supplies.
+#ifdef CAMERA_POWER_VDDRAM_VOLT
+#define CAMERA_HAS_VDDRAM_VOLT 1
+#else
+#define CAMERA_HAS_VDDRAM_VOLT   0
 #define CAMERA_POWER_VDDRAM_VOLT camera_power_no_volt()
+#endif
+// 1: the sensor is held in reset while CAMERA_RESET_PIN is low, so the pin is left high.
+#ifndef CAMERA_RESET_ACTIVE_LOW
+#define CAMERA_RESET_ACTIVE_LOW 0
 #endif
 
 #define POWER_METHOD_IS(name) (__builtin_strcmp(CAMERA_POWER_METHOD, name) == 0)
@@ -120,6 +128,7 @@ static void camera_sensor_power_on(void) {
     } else if (POWER_METHOD_IS("VDDRAM")) {
         sctrl_vddram_enable(CAMERA_POWER_VDDRAM_VOLT);
     } else if (POWER_METHOD_IS("GPIO_UP") || POWER_METHOD_IS("GPIO_DOWN")) {
+        if (CAMERA_HAS_VDDRAM_VOLT) sctrl_vddram_enable(CAMERA_POWER_VDDRAM_VOLT);
         gpio_config(CAMERA_POWER_GPIO_PIN, GPIO_OUT);
         gpio_put(CAMERA_POWER_GPIO_PIN, POWER_METHOD_IS("GPIO_UP"));
     } else {
@@ -128,12 +137,17 @@ static void camera_sensor_power_on(void) {
 }
 
 static void camera_sensor_power_down(void) {
+#ifdef CAMERA_RESET_PIN
+    // Do not leave an unpowered sensor with its reset pin driven high.
+    if (CAMERA_RESET_ACTIVE_LOW) gpio_put(CAMERA_RESET_PIN, 0);
+#endif
     if (POWER_METHOD_IS("NONE")) {
         // supplied permanently
     } else if (POWER_METHOD_IS("VDDRAM")) {
         sctrl_vddram_disable();
     } else if (POWER_METHOD_IS("GPIO_UP") || POWER_METHOD_IS("GPIO_DOWN")) {
         gpio_put(CAMERA_POWER_GPIO_PIN, !POWER_METHOD_IS("GPIO_UP"));
+        if (CAMERA_HAS_VDDRAM_VOLT) sctrl_vddram_disable();
     } else {
         camera_power_bad_method();
     }
@@ -142,11 +156,11 @@ static void camera_sensor_power_down(void) {
 static void pulse_reset_pin(void) {
 #ifdef CAMERA_RESET_PIN
     gpio_config(CAMERA_RESET_PIN, GPIO_OUT);
-    gpio_put(CAMERA_RESET_PIN, false);
+    gpio_put(CAMERA_RESET_PIN, CAMERA_RESET_ACTIVE_LOW);
     usleep(RESET_PULSE_US);
-    gpio_put(CAMERA_RESET_PIN, true);
+    gpio_put(CAMERA_RESET_PIN, !CAMERA_RESET_ACTIVE_LOW);
     usleep(RESET_PULSE_US);
-    gpio_put(CAMERA_RESET_PIN, false);
+    gpio_put(CAMERA_RESET_PIN, CAMERA_RESET_ACTIVE_LOW);
     usleep(RESET_PULSE_US);
 #endif
 }
@@ -327,7 +341,7 @@ int camera_start(const camera_config_t *config) {
     }
 
     power_down();
-    pulse_reset_pin();
+    if (!CAMERA_RESET_ACTIVE_LOW) pulse_reset_pin();
     camera_sensor_power_on();
 
     jpeg_init();
@@ -344,6 +358,8 @@ int camera_start(const camera_config_t *config) {
 
         encoder_start(candidate);
         if (!i2c_ready) {
+            // As the stock firmware does: an active-low reset is pulsed with MCLK already running.
+            if (CAMERA_RESET_ACTIVE_LOW) pulse_reset_pin();
             i2c_init(I2C_BAUD_HZ);
             usleep(I2C_SETTLE_US);
             i2c_ready = true;

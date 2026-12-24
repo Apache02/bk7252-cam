@@ -27,8 +27,9 @@ browser and a player, but only one of them over RTSP.
   | `A9_B_V1_3` | `A9_B / V1.3_2205i6` | UART2 |
   | `A9_20211124` | `20211124` | UART1 |
   | `HB6_V1_0D211115` | `HB6 / V1.0D211115` | UART1 |
+  | `A9_CUS2` | `A9_CUS2-V1.0` | UART1 |
 
-  Supported camera sensors: HI704, GC0310, GC0311, GC0329.
+  Supported camera sensors: HI704, GC0309, GC0310, GC0311, GC0329.
 - A 3.3 V USB–UART adapter connected to the console UART of the board (TX, RX, GND).
 - A Linux shell with Python 3 (on Windows: WSL2). The Python packages are listed in
   `tools/flasher/requirements.txt`.

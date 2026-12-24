@@ -7,6 +7,7 @@ target_sources(
         ring.c
         ring_storage.c
         sensors.c
+        sensors/gc0309.c
         sensors/gc0310.c
         sensors/gc0311.c
         sensors/gc0329.c
