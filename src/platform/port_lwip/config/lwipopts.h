@@ -9,9 +9,10 @@
 
 /* ---- Memory ---- */
 #define MEM_ALIGNMENT        4
-#define MEM_SIZE             (8 * 1024)
+/* Holds the queued TCP send data and the received packets alike. */
+#define MEM_SIZE             (24 * 1024)
 #define MEMP_NUM_PBUF        16
-#define MEMP_NUM_TCP_SEG     16
+#define MEMP_NUM_TCP_SEG     32
 /* lwIP's own cyclic timers, IGMP's among them, and SNTP's. */
 #define MEMP_NUM_SYS_TIMEOUT 10
 /* One netconn per socket: the DHCP server, the HTTP listener, its workers and
@@ -20,6 +21,19 @@
 #define MEMP_NUM_NETCONN 11
 /* The HTTP, telnet and RTSP connections, with room for the ones in TIME_WAIT. */
 #define MEMP_NUM_TCP_PCB 8
+
+/* ---- TCP ---- */
+/* The defaults (536-byte segments, two in flight) never raise a fast retransmit,
+   so every lost segment stalls the stream until the retransmission timer. */
+#define TCP_MSS     1460
+/* Four segments still allow a fast retransmit, and leave more of MEM_SIZE for a
+   second connection and the received packets. */
+#define TCP_SND_BUF (4 * TCP_MSS)
+/* Kept within what the pbuf pool can hold. */
+#define TCP_WND     (2 * TCP_MSS)
+/* The retransmission timeout floors at a few timer periods: with the default
+   250 ms a segment that misses fast retransmit freezes the stream for 1.5 s. */
+#define TCP_TMR_INTERVAL 50
 
 /* ---- Buffers ---- */
 #define PBUF_POOL_SIZE    8
