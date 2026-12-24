@@ -90,16 +90,16 @@ void timer_reset(void) {
     timer_clear_irq_status(hw_timer_bank0, hw_timer_bank0->ctrl.int_status);
     timer_clear_irq_status(hw_timer_bank1, hw_timer_bank1->ctrl.int_status);
 
-    hw_icu->peri_clk_pwd.timer_26m = 1;
-    hw_icu->peri_clk_pwd.timer_32k = 1;
+    ICU_PERI_CLK_PWD_SET(timer_26m, 1);
+    ICU_PERI_CLK_PWD_SET(timer_32k, 1);
 }
 
 static void timer_init(void) {
     hw_timer_bank0->ctrl.v = 0;
     hw_timer_bank1->ctrl.v = 0;
 
-    hw_icu->peri_clk_pwd.timer_26m = 0;
-    hw_icu->peri_clk_pwd.timer_32k = 0;
+    ICU_PERI_CLK_PWD_SET(timer_26m, 0);
+    ICU_PERI_CLK_PWD_SET(timer_32k, 0);
 
     intc_register_irq_handler(IRQ_SOURCE_TIMER, timer_isr);
     intc_enable_irq_source(IRQ_SOURCE_TIMER);
