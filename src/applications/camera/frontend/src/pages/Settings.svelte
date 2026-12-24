@@ -31,7 +31,7 @@
         saveMessage = null;
         try {
             const response = await fetch("/settings", {
-                method: "POST",
+                method: "PUT",
                 headers: {"Content-Type": "application/json"},
                 body: JSON.stringify(data),
             });
@@ -142,6 +142,15 @@
                 <label>
                     Web stream FPS limit (0 = no limit)<br>
                     <input type="number" bind:value={data.stream_fps} required min="0" max="30" step="1"/>
+                </label>
+            </div>
+        </div>
+
+        <div class="group">
+            <div class="input">
+                <label class="checkbox">
+                    <input type="checkbox" bind:checked={data.mic_enabled}/>
+                    Microphone Enabled (sound in the RTSP stream, for everyone on the network)
                 </label>
             </div>
         </div>

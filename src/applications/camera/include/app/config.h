@@ -22,6 +22,7 @@ struct Config {
     bool    led_enabled;
     bool    telnet_enabled;
     uint8_t stream_fps; // cap of the MJPEG web stream, 0 = no cap
+    bool    mic_enabled; // sound in the RTSP stream
 };
 
 extern Config g_config;

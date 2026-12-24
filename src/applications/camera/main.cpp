@@ -1,6 +1,7 @@
 #include <FreeRTOS.h>
 #include <task.h>
 #include <stdio.h>
+#include "board.h"
 #include "platform/stdio.h"
 #include "platform/panic.h"
 #include "hardware/sctrl.h"
@@ -10,6 +11,7 @@
 #include "utils/ring_buffer.h"
 
 #include "app/main_task.h"
+#include "app/ir_led.h"
 #include "app/keys.h"
 #include "app/status_led.h"
 #include "shell_handlers.h"
@@ -89,6 +91,10 @@ int main() {
     sctrl_init();
     // DPLL at 160 MHz, AHB at 80 MHz. Runs from flash, so the bus clock may change here.
     sctrl_set_cpu_freq_hz(CPU_FREQ_160_MHZ);
+#ifdef VDDRAM_HOLD_VOLT
+    sctrl_vddram_enable(VDDRAM_HOLD_VOLT);
+#endif
+    ir_led_init();
 
     busy_wait_ms(10);
 

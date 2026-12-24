@@ -14,6 +14,7 @@
     let last = null; // the previous sample of the camera frames, for the rate
 
     let copyMessage = null;
+    let irMessage = null;
 
     const onStreamError = () => {
         streamFailed = true;
@@ -40,6 +41,19 @@
             last = stats.running ? {frames: stats.camera_frames, time: now} : null;
         } catch (err) {
             console.error(err.message);
+        }
+    };
+
+    const toggleIr = async () => {
+        irMessage = null;
+        try {
+            const response = await fetch(`/ir?on=${stats.ir ? 0 : 1}`, {method: "PUT"});
+            if (!response.ok) throw new Error(await response.text());
+            const {ir} = await response.json();
+            stats = {...stats, ir};
+        } catch (err) {
+            console.error(err.message);
+            irMessage = `Error: ${err.message}`;
         }
     };
 
@@ -95,6 +109,13 @@
         {#if copyMessage}<span>{copyMessage}</span>{/if}
     </label>
 </div>
+
+{#if stats && stats.ir != null}
+    <div class="group">
+        <button type="button" onclick={toggleIr}>{stats.ir ? "Turn IR light off" : "Turn IR light on"}</button>
+        {#if irMessage}<span>{irMessage}</span>{/if}
+    </div>
+{/if}
 
 {#if stats}
     <div class="group mono">

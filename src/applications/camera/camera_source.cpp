@@ -7,10 +7,13 @@
 
 #include <errno.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <task.h>
 
 #include "device/camera.h"
+
+#include "app/ir_led.h"
 
 #define count_of(x) (sizeof(x) / sizeof(x[0]))
 
@@ -155,8 +158,20 @@ void stop_camera() {
     taskEXIT_CRITICAL();
 }
 
+// The colour filter is useless under infrared light, so the picture goes monochrome with the IR LEDs. The registers
+// are what the stock firmware writes. Only for this task, between frames: the I2C bus is gone once the camera stops.
+void set_mono(const bool on) {
+    if (!g_sensor || strcmp(g_sensor, "gc0309") != 0) return;
+    if (on) {
+        camera_sensor_write(0xBA, 0x00);
+        camera_sensor_write(0xBB, 0x00);
+    }
+    camera_sensor_write(0x23, on ? 0x02 : 0x00);
+}
+
 __dead2 void source_task(__unused void *params) {
     bool       running    = false;
+    bool       mono       = false; // what the sensor is set to
     TickType_t idle_since = 0; // when the last viewer left; 0 while there are viewers
 
     for (;;) {
@@ -198,6 +213,12 @@ __dead2 void source_task(__unused void *params) {
                 continue;
             }
             running = true;
+            mono    = false; // the start has loaded the sensor's own settings
+        }
+
+        if (ir_led_is_on() != mono) {
+            mono = !mono;
+            set_mono(mono);
         }
 
         take_buffer();
@@ -305,6 +326,8 @@ int camera_source_acquire(const int id, const uint8_t **frame, uint32_t *seq, co
         }
     }
 }
+
+bool camera_source_timed_out(const int result) { return result == -ETIMEDOUT; }
 
 void camera_source_release(const int id) {
     taskENTER_CRITICAL();

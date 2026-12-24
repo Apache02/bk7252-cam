@@ -48,6 +48,9 @@ void camera_source_detach(int id);
 int  camera_source_acquire(int id, const uint8_t **frame, uint32_t *seq, uint32_t timeout_ms);
 void camera_source_release(int id);
 
+// True for the -ETIMEDOUT of camera_source_acquire(), for code that has lwIP's errno numbers instead of newlib's.
+bool camera_source_timed_out(int result);
+
 // The attached viewers; returns how many were written.
 size_t camera_source_viewers(ViewerInfo *out, size_t max);
 

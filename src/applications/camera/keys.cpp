@@ -12,6 +12,7 @@
 
 #include "app/config.h"
 #include "app/main_task.h"
+#include "app/power.h"
 #include "app/status_led.h"
 
 #define count_of(x) (sizeof(x) / sizeof(x[0]))
@@ -28,6 +29,8 @@ constexpr uint8_t  DEBOUNCE_TICKS = 2;
 // A press shorter than this is a tap, and two taps closer than DOUBLE_TAP_MS reboot the board.
 constexpr uint32_t TAP_MS        = 500;
 constexpr uint32_t DOUBLE_TAP_MS = 800;
+// A power key held this long switches the board off when it is let go.
+constexpr uint32_t POWER_OFF_MS = 3000;
 // A press shorter than this toggles the access point; past it the LED warns of a reset.
 constexpr uint32_t WARNING_MS = 2000;
 constexpr uint32_t RESET_MS   = 10000;
@@ -110,6 +113,8 @@ static __dead2 void keys_task(__unused void *params) {
 
     bool     tapped   = false;
     uint32_t last_tap = 0;
+    // Set once the key has been seen up: the press that switched the board on must not switch it off.
+    bool power_off_armed = false;
 #endif
 
 #ifdef KEY_MODE_PIN
@@ -124,6 +129,7 @@ static __dead2 void keys_task(__unused void *params) {
     TickType_t        wake = xTaskGetTickCount();
     for (;; tick++) {
         vTaskDelayUntil(&wake, pdMS_TO_TICKS(TICK_MS));
+        bool led = false;
 
 #ifdef KEY_PWR_PIN
         // The board restarts on the release of the second tap, so holding the key through a boot
@@ -133,7 +139,15 @@ static __dead2 void keys_task(__unused void *params) {
             if (tap && tapped && (tick - last_tap) * TICK_MS <= DOUBLE_TAP_MS) reboot_board();
             tapped   = tap;
             last_tap = tick;
+
+            // On the release, because the same key wakes the chip.
+            if (power_off_armed && power.last_held * TICK_MS >= POWER_OFF_MS) {
+                power_off();
+                wake = xTaskGetTickCount();
+            }
         }
+        if (!power.down && gpio_get(power.pin)) power_off_armed = true;
+        if (power.down && power_off_armed && power.held * TICK_MS >= POWER_OFF_MS) led = true;
 #endif // KEY_PWR_PIN
 
 #ifdef KEY_MODE_PIN
@@ -149,12 +163,12 @@ static __dead2 void keys_task(__unused void *params) {
                 status_led_hold(false);
                 reset_settings();
             } else {
-                status_led_hold(held_ms >= WARNING_MS);
+                led = led || held_ms >= WARNING_MS;
             }
-        } else if (!mode.down) {
-            status_led_hold(false);
         }
 #endif // KEY_MODE_PIN
+
+        status_led_hold(led);
     }
 }
 

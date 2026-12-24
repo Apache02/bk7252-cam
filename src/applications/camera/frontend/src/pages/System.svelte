@@ -7,6 +7,7 @@
     let info = null;
     let rebootMessage = null;
     let resetMessage = null;
+    let powerOffMessage = null;
     let updateFile = null;
     let updateMessage = null;
     let updating = false;
@@ -56,6 +57,19 @@
             rebootMessage = `Error: ${err.message}`;
         }
     };
+    const handlePowerOff = async () => {
+        if (!confirm("Power off? Only the power key on the camera turns it on again.")) return;
+
+        powerOffMessage = null;
+        try {
+            const response = await fetch("/poweroff", {method: "PUT"});
+            if (!response.ok) throw new Error(await response.text());
+            powerOffMessage = "Powering off...";
+        } catch (err) {
+            console.error(err.message);
+            powerOffMessage = `Error: ${err.message}`;
+        }
+    };
     const handleReset = async () => {
         if (!confirm("Reset?")) return;
 
@@ -100,6 +114,9 @@
         <div>Board: {board}</div>
         <div>Uptime: {formatUptime(info.uptime_s)}</div>
         <div>Free memory: {(info.free_heap / 1024).toFixed(1)} KiB</div>
+        {#if info.battery_mv != null}
+            <div>Battery: {(info.battery_mv / 1000).toFixed(2)} V</div>
+        {/if}
     </div>
 {/if}
 
@@ -122,6 +139,13 @@
     <button on:click={handleReboot}>Reboot</button>
     {#if rebootMessage}
         <span>{rebootMessage}</span>
+    {/if}
+</div>
+
+<div class="group">
+    <button on:click={handlePowerOff}>Power off</button>
+    {#if powerOffMessage}
+        <span>{powerOffMessage}</span>
     {/if}
 </div>
 

@@ -9,6 +9,7 @@
 #include "platform/flash_kv.h"
 
 #include "app/ota.h"
+#include "app/power.h"
 
 // Stored keys. The numbers are persistent: never reuse or renumber one.
 namespace key {
@@ -23,6 +24,7 @@ constexpr uint16_t led_enabled    = 8;
 constexpr uint16_t telnet_enabled = 9;
 constexpr uint16_t name           = 10;
 constexpr uint16_t stream_fps     = 11;
+constexpr uint16_t mic_enabled    = 12;
 } // namespace key
 
 static constexpr Config k_defaults = {
@@ -37,6 +39,7 @@ static constexpr Config k_defaults = {
     .led_enabled    = true,
     .telnet_enabled = true,
     .stream_fps     = 5,
+    .mic_enabled    = false,
 };
 
 Config g_config = k_defaults;
@@ -89,10 +92,11 @@ void config_load() {
     flash_kv_get_bool(key::telnet_enabled, &g_config.telnet_enabled);
     flash_kv_get_bool(key::led_enabled, &g_config.led_enabled);
     flash_kv_get_u8(key::stream_fps, &g_config.stream_fps);
+    flash_kv_get_bool(key::mic_enabled, &g_config.mic_enabled);
 }
 
 int config_save() {
-    if (ota_active()) return -EBUSY;
+    if (ota_active() || power_off_active()) return -EBUSY;
 
     int first_error = 0;
 
@@ -116,12 +120,13 @@ int config_save() {
     keep(flash_kv_set_bool(key::telnet_enabled, g_config.telnet_enabled));
     keep(flash_kv_set_bool(key::led_enabled, g_config.led_enabled));
     keep(flash_kv_set_u8(key::stream_fps, g_config.stream_fps));
+    keep(flash_kv_set_bool(key::mic_enabled, g_config.mic_enabled));
 
     return first_error;
 }
 
 int config_reset() {
-    if (ota_active()) return -EBUSY;
+    if (ota_active() || power_off_active()) return -EBUSY;
 
     uint8_t mac[6];
     memcpy(mac, g_config.mac, sizeof(mac));

@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "FreeRTOS.h"
 #include "task.h"
@@ -14,12 +15,15 @@
 #include "device/camera.h"
 #include "device/soft_rtc.h"
 
+#include "app/battery.h"
 #include "app/camera_source.h"
 #include "app/config.h"
 #include "app/config_json.h"
+#include "app/ir_led.h"
 #include "app/onvif.h"
 #include "app/ota.h"
 #include "app/main_task.h"
+#include "app/power.h"
 #include "app/version.h"
 #include "hardware/wdt.h"
 #include "wifi/ap.h"
@@ -176,9 +180,9 @@ static void serve_settings_get(__unused const http_request_t *request, http_resp
 }
 
 // Replaces g_config with the body, stores it, and tells the main task.
-static void serve_settings_post(const http_request_t *request, http_response_t *response, __unused void *user) {
-    if (ota_active()) {
-        respond_error(response, 503, "a firmware update is running");
+static void serve_settings_put(const http_request_t *request, http_response_t *response, __unused void *user) {
+    if (ota_active() || power_off_active()) {
+        respond_error(response, 503, "a firmware update or a power off is running");
         return;
     }
 
@@ -275,14 +279,16 @@ static void serve_system_info(__unused const http_request_t *request, http_respo
     uint8_t    sta_channel = 0;
     const bool joined      = wifi_sta_get_signal(&rssi, &sta_channel);
     const bool ap_up       = wifi_ap_is_up();
+    const int  battery_mv  = battery_read_mv();
 
-    char buf[320];
+    char buf[352];
     snprintf(buf, sizeof(buf),
              "{\"version\": \"%s\", \"board\": \"%s\", \"uptime_s\": %lu, \"free_heap\": %lu, \"network\": %s, "
-             "\"rssi\": %s, \"sta_channel\": %s, \"ap_channel\": %s}",
+             "\"rssi\": %s, \"sta_channel\": %s, \"ap_channel\": %s, \"battery_mv\": %s}",
              get_version(), get_board_name(), static_cast<unsigned long>(rtc_get_uptime()),
              static_cast<unsigned long>(xPortGetFreeHeapSize()), network, number_or_null(joined, rssi).text,
-             number_or_null(joined, sta_channel).text, number_or_null(ap_up, g_config.ap_channel).text);
+             number_or_null(joined, sta_channel).text, number_or_null(ap_up, g_config.ap_channel).text,
+             number_or_null(battery_mv >= 0, battery_mv).text);
 
     http_response_set_content_type(response, "application/json");
     http_respond_string(response, buf);
@@ -316,6 +322,25 @@ static QuotedText quoted_or_null(const char *value) {
     return out;
 }
 
+#ifdef FLASHLIGHT_PIN
+#define IR_STATE (ir_led_is_on() ? "true" : "false")
+
+// POST /ir?on=1 or /ir?on=0
+static void serve_ir(const http_request_t *request, http_response_t *response, __unused void *user) {
+    const bool on = strcmp(request->query, "on=1") == 0;
+    if (!on && strcmp(request->query, "on=0") != 0) {
+        respond_error(response, 400, "on=0 or on=1 expected");
+        return;
+    }
+    ir_led_set(on);
+
+    http_response_set_content_type(response, "application/json");
+    http_respond_string(response, on ? "{\"ir\": true}" : "{\"ir\": false}");
+}
+#else
+#define IR_STATE "null"
+#endif // FLASHLIGHT_PIN
+
 // Who holds the camera and how the stream goes. The counts are since the camera was opened.
 static void serve_stats(__unused const http_request_t *request, http_response_t *response, __unused void *user) {
     ViewerInfo   viewers[CAMERA_VIEWERS_MAX];
@@ -329,9 +354,9 @@ static void serve_stats(__unused const http_request_t *request, http_response_t 
     char   buf[640];
     size_t used = static_cast<size_t>(
         snprintf(buf, sizeof(buf),
-                 "{\"sensor\": %s, \"running\": %s, \"camera_frames\": %lu, \"camera_lost\": %lu, "
+                 "{\"sensor\": %s, \"running\": %s, \"ir\": %s, \"camera_frames\": %lu, \"camera_lost\": %lu, "
                  "\"frame_bytes\": %lu, \"viewers\": [",
-                 quoted_or_null(camera_source_sensor()).text, running ? "true" : "false",
+                 quoted_or_null(camera_source_sensor()).text, running ? "true" : "false", IR_STATE,
                  static_cast<unsigned long>(stats.frames), static_cast<unsigned long>(stats.frames_lost),
                  static_cast<unsigned long>(stats.last_frame_bytes)));
 
@@ -365,8 +390,8 @@ static void set_config(const Config &config) {
 // On success it stores the station config, answers with the new address, and only then takes the
 // access point down. On failure the old config comes back and nothing is stored.
 static void serve_setup(const http_request_t *request, http_response_t *response, __unused void *user) {
-    if (ota_active()) {
-        respond_error(response, 503, "a firmware update is running");
+    if (ota_active() || power_off_active()) {
+        respond_error(response, 503, "a firmware update or a power off is running");
         return;
     }
 
@@ -501,6 +526,23 @@ static void serve_system_reboot(__unused const http_request_t *request, http_res
     taskEXIT_CRITICAL();
 }
 
+#ifdef KEY_PWR_PIN
+static void serve_system_poweroff(__unused const http_request_t *request, http_response_t *response,
+                                  __unused void *user) {
+    if (ota_active()) {
+        respond_error(response, 503, "a firmware update is running");
+        return;
+    }
+
+    http_response_set_status(response, 200);
+    http_response_set_content_type(response, "application/json");
+    http_respond_string(response, "{\"success\": true}");
+    vTaskDelay(pdMS_TO_TICKS(500));
+
+    power_off();
+}
+#endif // KEY_PWR_PIN
+
 static void serve_system_reset(__unused const http_request_t *request, http_response_t *response, __unused void *user) {
     const auto success = config_reset() == 0;
     vTaskDelay(pdMS_TO_TICKS(1000));
@@ -524,18 +566,26 @@ void camera_web_start() {
         {"GET", "/join", serve_app, nullptr},
         // api
         {"GET", "/settings.json", serve_settings_get, nullptr},
-        {"POST", "/settings", serve_settings_post, nullptr},
+        // A PUT where a request can switch on the microphone or the IR light, or cut the camera off: a browser lets any
+        // web page send a POST here, but not a PUT.
+        {"PUT", "/settings", serve_settings_put, nullptr},
         {"GET", "/system.json", serve_system_info, nullptr},
         {"GET", "/scan.json", serve_scan, nullptr},
-        {"POST", "/setup", serve_setup, nullptr},
+        {"PUT", "/setup", serve_setup, nullptr},
         {"POST", "/reboot", serve_system_reboot, nullptr},
         {"POST", "/reset", serve_system_reset, nullptr},
+#ifdef KEY_PWR_PIN
+        {"PUT", "/poweroff", serve_system_poweroff, nullptr},
+#endif
         {"PUT", "/ota", ota_service, nullptr},
 #ifdef CAMERA_I2C
         // camera stream
         {"GET", "/stream", serve_stream, nullptr},
         {"GET", "/stats.json", serve_stats, nullptr},
         {"GET", "/snapshot.jpg", serve_snapshot, nullptr},
+#ifdef FLASHLIGHT_PIN
+        {"PUT", "/ir", serve_ir, nullptr},
+#endif
         // onvif
         {"POST", "/onvif/device_service", onvif_service, nullptr},
         {"POST", "/onvif/media_service", onvif_service, nullptr},
