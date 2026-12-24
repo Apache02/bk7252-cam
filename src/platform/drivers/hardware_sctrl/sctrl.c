@@ -141,7 +141,7 @@ void sctrl_init() {
     sctrl_cali_dpll();
     sctrl_analog_set(&hw_sctrl->analog_ctrl1, 0x6AC03102);
     // 0x24026080 with XTALH_CTUNE (bits [7:2]) forced to the vendor's 0x10;
-    // flash calibration overwrites it later via CMD_SCTRL_SET_XTALH_CTUNE.
+    // the unit's own trim replaces it at WiFi bring-up (port_wifi/radio).
     sctrl_analog_set(&hw_sctrl->analog_ctrl2, 0x24026040);
     sctrl_analog_set(&hw_sctrl->analog_ctrl3, 0x4FE06C50);
     sctrl_analog_set(&hw_sctrl->analog_ctrl4, 0x59C04520);
