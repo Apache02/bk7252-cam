@@ -14,6 +14,10 @@ extern "C" {
 // sleep command and resets the chip if a step before it hangs. If the command has no effect, the chip is reset too.
 __dead2 void deep_sleep_enter(gpio_num_t key);
 
+// Prints why the chip started: a wake from deep sleep with its source, or a reset and the step of deep_sleep_enter() it
+// came at. Call before sctrl_init(), which overwrites the retention register, and before the camera starts.
+void deep_sleep_print_start_cause(void);
+
 #ifdef __cplusplus
 }
 #endif

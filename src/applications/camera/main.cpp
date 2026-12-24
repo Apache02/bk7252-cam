@@ -4,6 +4,7 @@
 #include "board.h"
 #include "platform/stdio.h"
 #include "platform/panic.h"
+#include "hardware/deep_sleep.h"
 #include "hardware/sctrl.h"
 #include "hardware/wdt.h"
 #include "hardware/random.h"
@@ -87,6 +88,7 @@ int main() {
     platform_stdio_init();
     platform_stdio_set_tx_buffer(&stdio_tx);
     print_version();
+    deep_sleep_print_start_cause();
 
     sctrl_init();
     // DPLL at 160 MHz, AHB at 80 MHz. Runs from flash, so the bus clock may change here.
