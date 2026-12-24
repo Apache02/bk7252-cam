@@ -87,8 +87,8 @@ static void reset_settings() {
         printf("[keys] reset failed: %d\r\n", error);
     } else {
         blink_led(5);
+        main_task_config_changed();
     }
-    main_task_config_changed();
 }
 #endif // KEY_MODE_PIN
 

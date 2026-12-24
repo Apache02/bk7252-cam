@@ -131,3 +131,26 @@ Common rejections:
   confirmed.
 - The version-comparison rule that decides "stale" was not traced; a `version`
   that differs from the installed one forces the upgrade.
+
+---
+
+## WiFi OTA (`A9_CUS2` bootloader)
+
+The bootloader on `A9_CUS2-V1.0` is an older build of the same family (RT-Thread OTA 0.2.4, console text
+`V(0.1.1)`). It takes the package format above, with these differences:
+
+- `download` is at physical `0x132000`, length `0xCC000`. **Its last sector is the RF calibration
+  (`0x1FD000`)**, so a package may use only `0xCB000` bytes.
+- The FAL table entry of `download` is at logical `0xD2CC`. The firmware compares it before every update and
+  refuses any other bootloader.
+- An update starts when the 96-byte header in `download` differs from the one at the end of `app` (logical
+  `0x11FFA0`). There is no version or time ordering, so an older version installs as well.
+- Before the app is erased, the body CRC32 is checked, then the whole body is decrypted and its FNV-1a hash
+  compared. The word at offset `0x20` of the image has to lie in `0x10000-0x120000`, and a CRC-wrapped image is
+  refused. A package that fails any check changes nothing.
+- After a successful install only the first sector of `download` is erased. After a failed check the package
+  stays; the firmware removes it at boot.
+- When power is lost during an install, the next boot starts the install again.
+
+`tools/ota_pack.py` makes the package and can send it to `PUT /ota` on the camera (`src/applications/camera/ota.cpp`).
+There is no rollback: a package that is valid but does not run needs a UART flash.

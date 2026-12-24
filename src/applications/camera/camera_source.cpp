@@ -51,6 +51,8 @@ int         g_size;    // size of that frame, 0 while there is none or it is bei
 int         g_error;   // why the camera has no frames, handed to waiters; 0 when it works
 unsigned    g_readers; // slots holding the buffer
 bool        g_writer_waits;
+bool        g_suspended;
+bool        g_running; // the camera is started, or about to be
 const char *g_sensor;
 
 TaskHandle_t g_task;
@@ -166,19 +168,31 @@ __dead2 void source_task(__unused void *params) {
         } else if (!running) {
             sleep_until_woken(portMAX_DELAY);
             continue;
-        } else if (idle_since == 0) {
+        } else if (idle_since == 0 && !g_suspended) {
             idle_since = now;
-        } else if (now - idle_since >= pdMS_TO_TICKS(STOP_DELAY_MS)) {
+        } else if (g_suspended || now - idle_since >= pdMS_TO_TICKS(STOP_DELAY_MS)) {
             stop_camera();
             running    = false;
+            g_running  = false;
             idle_since = 0;
             printf("[camera] stopped, no viewers\r\n");
             continue;
         }
 
         if (!running) {
+            // One step with the check, so camera_source_suspend() never misses a camera about to start.
+            taskENTER_CRITICAL();
+            const bool may_start = !g_suspended;
+            g_running            = may_start;
+            taskEXIT_CRITICAL();
+            if (!may_start) {
+                sleep_until_woken(pdMS_TO_TICKS(RETRY_MS));
+                continue;
+            }
+
             const int rc = start_camera();
             if (rc != 0) {
+                g_running = false;
                 publish(0, rc);
                 sleep_until_woken(pdMS_TO_TICKS(RETRY_MS));
                 continue;
@@ -195,7 +209,8 @@ __dead2 void source_task(__unused void *params) {
         if (size < 0) {
             printf("[camera] no frame: %s, restarting\r\n", camera_strerror(size));
             stop_camera();
-            running = false;
+            running   = false;
+            g_running = false;
             publish(0, size);
             continue;
         }
@@ -209,7 +224,7 @@ int camera_source_attach(const Viewer viewer, const uint32_t peer) {
     int id = -EBUSY;
 
     taskENTER_CRITICAL();
-    for (size_t i = 0; i < count_of(g_slots); i++) {
+    for (size_t i = 0; i < count_of(g_slots) && !g_suspended; i++) {
         if (!g_slots[i].used) {
             g_slots[i] = {.used    = true,
                           .holding = false,
@@ -257,7 +272,9 @@ int camera_source_acquire(const int id, const uint8_t **frame, uint32_t *seq, co
         taskENTER_CRITICAL();
         const uint32_t after = *seq > slot.min_seq ? *seq : slot.min_seq;
         int            rc    = 0;
-        if (g_size > 0 && g_seq != after) {
+        if (g_suspended) {
+            rc = -EBUSY;
+        } else if (g_size > 0 && g_seq != after) {
             slot.holding = true;
             slot.info.frames++;
             g_readers++;
@@ -311,6 +328,22 @@ size_t camera_source_viewers(ViewerInfo *out, const size_t max) {
     taskEXIT_CRITICAL();
     return count;
 }
+
+bool camera_source_suspend(const uint32_t timeout_ms) {
+    taskENTER_CRITICAL();
+    g_suspended = true;
+    wake_waiters(false);
+    taskEXIT_CRITICAL();
+    wake(g_task);
+
+    for (uint32_t waited = 0; viewer_count() > 0 || g_running; waited += 50) {
+        if (waited >= timeout_ms) return false;
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    return true;
+}
+
+void camera_source_resume() { g_suspended = false; }
 
 const char *camera_source_sensor() { return g_sensor; }
 
