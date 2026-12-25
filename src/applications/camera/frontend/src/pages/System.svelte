@@ -7,6 +7,10 @@
     let info = null;
     let rebootMessage = null;
     let resetMessage = null;
+    let powerOffMessage = null;
+    let updateFile = null;
+    let updateMessage = null;
+    let updating = false;
 
     const load = async () => {
         try {
@@ -53,6 +57,19 @@
             rebootMessage = `Error: ${err.message}`;
         }
     };
+    const handlePowerOff = async () => {
+        if (!confirm("Power off? Only the power key on the camera turns it on again.")) return;
+
+        powerOffMessage = null;
+        try {
+            const response = await fetch("/poweroff", {method: "PUT"});
+            if (!response.ok) throw new Error(await response.text());
+            powerOffMessage = "Powering off...";
+        } catch (err) {
+            console.error(err.message);
+            powerOffMessage = `Error: ${err.message}`;
+        }
+    };
     const handleReset = async () => {
         if (!confirm("Reset?")) return;
 
@@ -75,6 +92,20 @@
             resetMessage = `Error: ${err.message}`;
         }
     };
+    const handleUpdate = async () => {
+        if (!confirm("Update the firmware? Keep the camera powered.")) return;
+
+        updating = true;
+        updateMessage = "Uploading...";
+        try {
+            const response = await fetch("/ota", {method: "PUT", body: updateFile[0]});
+            updateMessage = await response.text();
+        } catch (err) {
+            console.error(err.message);
+            updateMessage = `Error: ${err.message}`;
+        }
+        updating = false;
+    };
 </script>
 
 {#if version}
@@ -83,6 +114,9 @@
         <div>Board: {board}</div>
         <div>Uptime: {formatUptime(info.uptime_s)}</div>
         <div>Free memory: {(info.free_heap / 1024).toFixed(1)} KiB</div>
+        {#if info.battery_mv != null}
+            <div>Battery: {(info.battery_mv / 1000).toFixed(2)} V</div>
+        {/if}
     </div>
 {/if}
 
@@ -109,9 +143,25 @@
 </div>
 
 <div class="group">
+    <button on:click={handlePowerOff}>Power off</button>
+    {#if powerOffMessage}
+        <span>{powerOffMessage}</span>
+    {/if}
+</div>
+
+<div class="group">
     <button on:click={handleReset}>Reset</button>
     {#if resetMessage}
         <span>{resetMessage}</span>
+    {/if}
+</div>
+
+<div class="group">
+    <h4>Firmware update (.rbl)</h4>
+    <input type="file" accept=".rbl" bind:files={updateFile}>
+    <button on:click={handleUpdate} disabled={updating || !updateFile || !updateFile.length}>Update</button>
+    {#if updateMessage}
+        <span>{updateMessage}</span>
     {/if}
 </div>
 

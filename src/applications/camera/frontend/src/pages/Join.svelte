@@ -39,7 +39,7 @@
         saveMessage = null;
         try {
             const response = await fetch("/setup", {
-                method: "POST",
+                method: "PUT",
                 headers: {"Content-Type": "application/json"},
                 body: JSON.stringify({sta_ssid, sta_password: sta_password ?? ""}),
             });

@@ -42,6 +42,9 @@ typedef enum {
 void sctrl_vddram_enable(sctrl_vddram_volt_t volt);
 void sctrl_vddram_disable();
 
+// The audio block and its PLL.
+void sctrl_audio_block_enable(bool enable);
+
 // Powers up MAC and modem and enables the radio controller. WiFi applications
 // only — sctrl_init() deliberately leaves those blocks alone.
 void sctrl_rf_init();

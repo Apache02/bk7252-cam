@@ -8,8 +8,13 @@ add_executable(
         telnet_console.cpp
         keys.cpp
         status_led.cpp
+        ir_led.cpp
+        battery.cpp
+        power.cpp
+        mic.cpp
         camera_source.cpp
         onvif.cpp
+        ota.cpp
         rtp_jpeg.cpp
         rtp_udp.cpp
         rtsp_server.cpp
@@ -78,6 +83,9 @@ target_link_libraries(
         hardware_gdma
         hardware_random
         hardware_flash
+        hardware_saradc
+        hardware_audio
+        hardware_deep_sleep
         platform_flash_kv
         platform_sntp
         device_camera

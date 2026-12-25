@@ -36,14 +36,15 @@ udp_pcb *open_pcb(const uint16_t local_port, const uint32_t peer, const uint16_t
 
 } // namespace
 
-bool rtp_udp_open(RtpUdp &link, const uint32_t peer, const uint16_t rtp_port, const uint16_t rtcp_port) {
+bool rtp_udp_open(RtpUdp &link, const uint16_t server_port, const uint32_t peer, const uint16_t rtp_port,
+                  const uint16_t rtcp_port) {
     memset(&link, 0, sizeof(link));
     link.peer      = peer;
     link.last_rtcp = xTaskGetTickCount();
 
     LOCK_TCPIP_CORE();
-    link.rtp  = open_pcb(RTP_UDP_SERVER_PORT, peer, rtp_port);
-    link.rtcp = open_pcb(RTP_UDP_SERVER_PORT + 1, peer, rtcp_port);
+    link.rtp  = open_pcb(server_port, peer, rtp_port);
+    link.rtcp = open_pcb(static_cast<uint16_t>(server_port + 1), peer, rtcp_port);
     if (link.rtcp) udp_recv(link.rtcp, on_rtcp, &link);
     UNLOCK_TCPIP_CORE();
 

@@ -232,6 +232,13 @@ bool read_field(Reader &r, const char *key, Config &config) {
 
     if (!strcmp(key, "led_enabled")) return read_bool(r, config.led_enabled);
     if (!strcmp(key, "telnet_enabled")) return read_bool(r, config.telnet_enabled);
+    if (!strcmp(key, "mic_enabled")) return read_bool(r, config.mic_enabled);
+    if (!strcmp(key, "stream_fps")) {
+        uint32_t fps;
+        if (!read_number(r, fps) || fps > CONFIG_STREAM_FPS_MAX) return false;
+        config.stream_fps = static_cast<uint8_t>(fps);
+        return true;
+    }
 
     return skip_value(r);
 }
@@ -268,6 +275,8 @@ size_t config_to_json(const Config &config, char *buf, size_t size) {
     w.field("sta_enabled", config.sta_enabled);
     w.field("led_enabled", config.led_enabled);
     w.field("telnet_enabled", config.telnet_enabled);
+    w.field("stream_fps", static_cast<uint32_t>(config.stream_fps));
+    w.field("mic_enabled", config.mic_enabled);
     w.put('}');
 
     if (!w.ok) return 0;

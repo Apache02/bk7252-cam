@@ -40,8 +40,8 @@
 #define PBUF_POOL_BUFSIZE 512
 
 /* The DHCP server, the DHCP client, DNS, SNTP and WS-Discovery each hold one,
-   and RTP over UDP two. */
-#define MEMP_NUM_UDP_PCB 7
+   and RTP over UDP two for each of its two tracks. */
+#define MEMP_NUM_UDP_PCB 9
 
 /* ---- Protocols ---- */
 #define LWIP_ARP                  1

@@ -6,8 +6,8 @@
 static pwm_timer_cb_t g_timer_cbs[PWM_CHANNELS];
 
 // peri_clk_pwd bits for pwm0..pwm5 are contiguous at bits 9..14
-static void pwm_clock_up(unsigned ch)   { hw_icu->peri_clk_pwd.v &= ~(1u << (9 + ch)); }
-static void pwm_clock_down(unsigned ch) { hw_icu->peri_clk_pwd.v |=  (1u << (9 + ch)); }
+static void pwm_clock_up(unsigned ch)   { ICU_PERI_CLK_PWD_SET(v, hw_icu->peri_clk_pwd.v & ~(1u << (9 + ch))); }
+static void pwm_clock_down(unsigned ch) { ICU_PERI_CLK_PWD_SET(v, hw_icu->peri_clk_pwd.v | (1u << (9 + ch))); }
 
 // ctrl layout: 4 bits per channel at [4n+3:4n] — [en, int_en, mode[1], mode[0]]
 static void pwm_ch_enable(unsigned ch, uint32_t mode, int int_en) {

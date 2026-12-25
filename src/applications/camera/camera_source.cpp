@@ -7,10 +7,13 @@
 
 #include <errno.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <task.h>
 
 #include "device/camera.h"
+
+#include "app/ir_led.h"
 
 #define count_of(x) (sizeof(x) / sizeof(x[0]))
 
@@ -51,6 +54,8 @@ int         g_size;    // size of that frame, 0 while there is none or it is bei
 int         g_error;   // why the camera has no frames, handed to waiters; 0 when it works
 unsigned    g_readers; // slots holding the buffer
 bool        g_writer_waits;
+bool        g_suspended;
+bool        g_running; // the camera is started, or about to be
 const char *g_sensor;
 
 TaskHandle_t g_task;
@@ -153,8 +158,20 @@ void stop_camera() {
     taskEXIT_CRITICAL();
 }
 
+// The colour filter is useless under infrared light, so the picture goes monochrome with the IR LEDs. The registers
+// are what the stock firmware writes. Only for this task, between frames: the I2C bus is gone once the camera stops.
+void set_mono(const bool on) {
+    if (!g_sensor || strcmp(g_sensor, "gc0309") != 0) return;
+    if (on) {
+        camera_sensor_write(0xBA, 0x00);
+        camera_sensor_write(0xBB, 0x00);
+    }
+    camera_sensor_write(0x23, on ? 0x02 : 0x00);
+}
+
 __dead2 void source_task(__unused void *params) {
     bool       running    = false;
+    bool       mono       = false; // what the sensor is set to
     TickType_t idle_since = 0; // when the last viewer left; 0 while there are viewers
 
     for (;;) {
@@ -166,24 +183,42 @@ __dead2 void source_task(__unused void *params) {
         } else if (!running) {
             sleep_until_woken(portMAX_DELAY);
             continue;
-        } else if (idle_since == 0) {
+        } else if (idle_since == 0 && !g_suspended) {
             idle_since = now;
-        } else if (now - idle_since >= pdMS_TO_TICKS(STOP_DELAY_MS)) {
+        } else if (g_suspended || now - idle_since >= pdMS_TO_TICKS(STOP_DELAY_MS)) {
             stop_camera();
             running    = false;
+            g_running  = false;
             idle_since = 0;
             printf("[camera] stopped, no viewers\r\n");
             continue;
         }
 
         if (!running) {
+            // One step with the check, so camera_source_suspend() never misses a camera about to start.
+            taskENTER_CRITICAL();
+            const bool may_start = !g_suspended;
+            g_running            = may_start;
+            taskEXIT_CRITICAL();
+            if (!may_start) {
+                sleep_until_woken(pdMS_TO_TICKS(RETRY_MS));
+                continue;
+            }
+
             const int rc = start_camera();
             if (rc != 0) {
+                g_running = false;
                 publish(0, rc);
                 sleep_until_woken(pdMS_TO_TICKS(RETRY_MS));
                 continue;
             }
             running = true;
+            mono    = false; // the start has loaded the sensor's own settings
+        }
+
+        if (ir_led_is_on() != mono) {
+            mono = !mono;
+            set_mono(mono);
         }
 
         take_buffer();
@@ -195,7 +230,8 @@ __dead2 void source_task(__unused void *params) {
         if (size < 0) {
             printf("[camera] no frame: %s, restarting\r\n", camera_strerror(size));
             stop_camera();
-            running = false;
+            running   = false;
+            g_running = false;
             publish(0, size);
             continue;
         }
@@ -209,7 +245,7 @@ int camera_source_attach(const Viewer viewer, const uint32_t peer) {
     int id = -EBUSY;
 
     taskENTER_CRITICAL();
-    for (size_t i = 0; i < count_of(g_slots); i++) {
+    for (size_t i = 0; i < count_of(g_slots) && !g_suspended; i++) {
         if (!g_slots[i].used) {
             g_slots[i] = {.used    = true,
                           .holding = false,
@@ -257,7 +293,9 @@ int camera_source_acquire(const int id, const uint8_t **frame, uint32_t *seq, co
         taskENTER_CRITICAL();
         const uint32_t after = *seq > slot.min_seq ? *seq : slot.min_seq;
         int            rc    = 0;
-        if (g_size > 0 && g_seq != after) {
+        if (g_suspended) {
+            rc = -EBUSY;
+        } else if (g_size > 0 && g_seq != after) {
             slot.holding = true;
             slot.info.frames++;
             g_readers++;
@@ -289,6 +327,8 @@ int camera_source_acquire(const int id, const uint8_t **frame, uint32_t *seq, co
     }
 }
 
+bool camera_source_timed_out(const int result) { return result == -ETIMEDOUT; }
+
 void camera_source_release(const int id) {
     taskENTER_CRITICAL();
     Slot &slot = g_slots[id];
@@ -311,6 +351,22 @@ size_t camera_source_viewers(ViewerInfo *out, const size_t max) {
     taskEXIT_CRITICAL();
     return count;
 }
+
+bool camera_source_suspend(const uint32_t timeout_ms) {
+    taskENTER_CRITICAL();
+    g_suspended = true;
+    wake_waiters(false);
+    taskEXIT_CRITICAL();
+    wake(g_task);
+
+    for (uint32_t waited = 0; viewer_count() > 0 || g_running; waited += 50) {
+        if (waited >= timeout_ms) return false;
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    return true;
+}
+
+void camera_source_resume() { g_suspended = false; }
 
 const char *camera_source_sensor() { return g_sensor; }
 

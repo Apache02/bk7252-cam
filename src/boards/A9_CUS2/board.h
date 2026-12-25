@@ -16,6 +16,13 @@
 #define KEY_PWR_PIN             (5)
 #define KEY_MODE_PIN            (13)
 
+// Half of the battery voltage, inside the chip.
+#define BATTERY_ADC_CHANNEL (0)
+
+// The stock firmware powers VDDRAM from its start and never turns it off. It is probably what keeps the
+// board on when it runs from the battery, so it is held here too.
+#define VDDRAM_HOLD_VOLT SCTRL_VDDRAM_3V3
+
 // The stock firmware turns on both P2 and VDDRAM, so both are used here.
 #define CAMERA_POWER_METHOD      "GPIO_UP"
 #define CAMERA_POWER_GPIO_PIN    (2)

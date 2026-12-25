@@ -4,6 +4,7 @@
 #include "hardware/sctrl.h"
 #include "hardware/icu.h"
 #include "hardware/intc.h"
+#include "platform/cpu.h"
 
 
 // ARM968E-S (5-stage pipeline, Thumb): `subs` = 1 cycle, taken `bcs` = 3 cycles,
@@ -27,21 +28,28 @@ static inline void coarse_delay(uint32_t outer) { busy_wait_at_least_cycles(oute
 
 // vendor: W32(0x0080012c, (R32(0x0080012c) & 0x000fffff) | 0xA5C00000 | bits)
 // OR-style update that preserves already-enabled blocks, unlike
-// hw_write_fields() which zero-fills every unmentioned field.
+// hw_write_fields() which zero-fills every unmentioned field. Tasks switch blocks
+// independently, so the read and the write are one step.
 static void sctrl_block_enable_set(uint32_t bits) {
+    GLOBAL_INT_DECLARATION();
+    GLOBAL_INT_DISABLE();
     typeof(hw_sctrl->block_enable) tmp = {.v = hw_sctrl->block_enable.v};
     tmp.v |= bits;
     tmp.write_key = SCTRL_BLOCK_ENABLE_WRITE_KEY;
     hw_sctrl->block_enable.v = tmp.v;
+    GLOBAL_INT_RESTORE();
 }
 
 // Same, clearing bits. The key has to be re-supplied: it reads back as zero,
 // and a write without it is ignored.
 static void sctrl_block_enable_clear(uint32_t bits) {
+    GLOBAL_INT_DECLARATION();
+    GLOBAL_INT_DISABLE();
     typeof(hw_sctrl->block_enable) tmp = {.v = hw_sctrl->block_enable.v};
     tmp.v &= ~bits;
     tmp.write_key = SCTRL_BLOCK_ENABLE_WRITE_KEY;
     hw_sctrl->block_enable.v = tmp.v;
+    GLOBAL_INT_RESTORE();
 }
 
 // The analog_ctrl* registers are not plain MMIO: each access is shifted out over
@@ -141,7 +149,7 @@ void sctrl_init() {
     sctrl_cali_dpll();
     sctrl_analog_set(&hw_sctrl->analog_ctrl1, 0x6AC03102);
     // 0x24026080 with XTALH_CTUNE (bits [7:2]) forced to the vendor's 0x10;
-    // flash calibration overwrites it later via CMD_SCTRL_SET_XTALH_CTUNE.
+    // the unit's own trim replaces it at WiFi bring-up (port_wifi/radio).
     sctrl_analog_set(&hw_sctrl->analog_ctrl2, 0x24026040);
     sctrl_analog_set(&hw_sctrl->analog_ctrl3, 0x4FE06C50);
     sctrl_analog_set(&hw_sctrl->analog_ctrl4, 0x59C04520);
@@ -177,6 +185,15 @@ void sctrl_vddram_enable(sctrl_vddram_volt_t volt) {
 void sctrl_vddram_disable() {
     typeof(hw_sctrl->block_enable) bits = {.mic_qspi_ram_or_flash = 1};
     sctrl_block_enable_clear(bits.v);
+}
+
+void sctrl_audio_block_enable(const bool enable) {
+    typeof(hw_sctrl->block_enable) bits = {.audio_pll = 1, .audio = 1};
+    if (enable) {
+        sctrl_block_enable_set(bits.v);
+    } else {
+        sctrl_block_enable_clear(bits.v);
+    }
 }
 
 // The DPLL-unlock latch lives in GPIO extra_int_cfg, not in the ICU: clearing

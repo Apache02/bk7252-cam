@@ -48,8 +48,16 @@ void camera_source_detach(int id);
 int  camera_source_acquire(int id, const uint8_t **frame, uint32_t *seq, uint32_t timeout_ms);
 void camera_source_release(int id);
 
+// True for the -ETIMEDOUT of camera_source_acquire(), for code that has lwIP's errno numbers instead of newlib's.
+bool camera_source_timed_out(int result);
+
 // The attached viewers; returns how many were written.
 size_t camera_source_viewers(ViewerInfo *out, size_t max);
+
+// Stops the camera and turns viewers away until camera_source_resume(). Attached viewers get -EBUSY from
+// acquire. Returns false when the camera has not stopped in time; it is then still suspended.
+bool camera_source_suspend(uint32_t timeout_ms);
+void camera_source_resume();
 
 // The sensor of the last start, or nullptr before the first one.
 const char *camera_source_sensor();

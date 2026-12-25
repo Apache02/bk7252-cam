@@ -42,6 +42,7 @@ target_sources(port_wifi INTERFACE
     # The only sources here that drive hardware registers.
     radio/bk7221u_cal.c
     radio/phy_trident.c
+    radio/rf_cal.c # factory calibration, read from flash
 
     # Symbols the archive imports from us.
     glue/globals.c
@@ -68,6 +69,9 @@ target_link_libraries(port_wifi INTERFACE
     platform_port_lwip
     platform_dhcp_server
     utils_busy_wait
+    platform_boot
+    platform_tlv
+    hardware_flash
     hardware_sctrl
     hardware_intc
     hardware_random # the handshake's SNonce

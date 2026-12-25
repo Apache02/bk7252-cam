@@ -45,6 +45,12 @@ extern sctrl_vddram_volt_t camera_power_no_volt(void)
 #define CAMERA_HAS_VDDRAM_VOLT   0
 #define CAMERA_POWER_VDDRAM_VOLT camera_power_no_volt()
 #endif
+// 1: the board needs VDDRAM all the time, so stopping the camera leaves it on.
+#ifdef VDDRAM_HOLD_VOLT
+#define VDDRAM_HELD 1
+#else
+#define VDDRAM_HELD 0
+#endif
 // 1: the sensor is held in reset while CAMERA_RESET_PIN is low, so the pin is left high.
 #ifndef CAMERA_RESET_ACTIVE_LOW
 #define CAMERA_RESET_ACTIVE_LOW 0
@@ -147,7 +153,7 @@ static void camera_sensor_power_down(void) {
         sctrl_vddram_disable();
     } else if (POWER_METHOD_IS("GPIO_UP") || POWER_METHOD_IS("GPIO_DOWN")) {
         gpio_put(CAMERA_POWER_GPIO_PIN, !POWER_METHOD_IS("GPIO_UP"));
-        if (CAMERA_HAS_VDDRAM_VOLT) sctrl_vddram_disable();
+        if (CAMERA_HAS_VDDRAM_VOLT && !VDDRAM_HELD) sctrl_vddram_disable();
     } else {
         camera_power_bad_method();
     }
