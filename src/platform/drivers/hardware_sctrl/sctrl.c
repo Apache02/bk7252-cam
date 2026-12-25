@@ -4,6 +4,7 @@
 #include "hardware/sctrl.h"
 #include "hardware/icu.h"
 #include "hardware/intc.h"
+#include "platform/cpu.h"
 
 
 // ARM968E-S (5-stage pipeline, Thumb): `subs` = 1 cycle, taken `bcs` = 3 cycles,
@@ -27,21 +28,28 @@ static inline void coarse_delay(uint32_t outer) { busy_wait_at_least_cycles(oute
 
 // vendor: W32(0x0080012c, (R32(0x0080012c) & 0x000fffff) | 0xA5C00000 | bits)
 // OR-style update that preserves already-enabled blocks, unlike
-// hw_write_fields() which zero-fills every unmentioned field.
+// hw_write_fields() which zero-fills every unmentioned field. Tasks switch blocks
+// independently, so the read and the write are one step.
 static void sctrl_block_enable_set(uint32_t bits) {
+    GLOBAL_INT_DECLARATION();
+    GLOBAL_INT_DISABLE();
     typeof(hw_sctrl->block_enable) tmp = {.v = hw_sctrl->block_enable.v};
     tmp.v |= bits;
     tmp.write_key = SCTRL_BLOCK_ENABLE_WRITE_KEY;
     hw_sctrl->block_enable.v = tmp.v;
+    GLOBAL_INT_RESTORE();
 }
 
 // Same, clearing bits. The key has to be re-supplied: it reads back as zero,
 // and a write without it is ignored.
 static void sctrl_block_enable_clear(uint32_t bits) {
+    GLOBAL_INT_DECLARATION();
+    GLOBAL_INT_DISABLE();
     typeof(hw_sctrl->block_enable) tmp = {.v = hw_sctrl->block_enable.v};
     tmp.v &= ~bits;
     tmp.write_key = SCTRL_BLOCK_ENABLE_WRITE_KEY;
     hw_sctrl->block_enable.v = tmp.v;
+    GLOBAL_INT_RESTORE();
 }
 
 // The analog_ctrl* registers are not plain MMIO: each access is shifted out over

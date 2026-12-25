@@ -1,5 +1,6 @@
 #pragma once
 
+#include "platform/cpu.h"
 #include "soc/icu.h"
 
 
@@ -66,25 +67,35 @@ static inline void icu_qspi_clk(qspi_clk_t clk) { hw_icu->peri_clk_mux.qspi = cl
 
 static inline void icu_dco_divider(dco_divider_t divider) { hw_icu->peri_clk_mux.dco_clk_div = divider; }
 
-static inline void icu_uart1_power_up() { hw_icu->peri_clk_pwd.uart1 = 0; }
+// Every peripheral has its bit in this one register, and tasks and interrupts change theirs independently. The update
+// is masked, or one could undo another. `value` is evaluated inside the masked section.
+#define ICU_PERI_CLK_PWD_SET(field, value)    \
+    do {                                      \
+        GLOBAL_INT_DECLARATION();             \
+        GLOBAL_INT_DISABLE();                 \
+        hw_icu->peri_clk_pwd.field = (value); \
+        GLOBAL_INT_RESTORE();                 \
+    } while (0)
 
-static inline void icu_uart1_power_down() { hw_icu->peri_clk_pwd.uart1 = 1; }
+static inline void icu_uart1_power_up() { ICU_PERI_CLK_PWD_SET(uart1, 0); }
 
-static inline void icu_uart2_power_up() { hw_icu->peri_clk_pwd.uart2 = 0; }
+static inline void icu_uart1_power_down() { ICU_PERI_CLK_PWD_SET(uart1, 1); }
 
-static inline void icu_uart2_power_down() { hw_icu->peri_clk_pwd.uart2 = 1; }
+static inline void icu_uart2_power_up() { ICU_PERI_CLK_PWD_SET(uart2, 0); }
 
-static inline void icu_i2c1_power_up() { hw_icu->peri_clk_pwd.i2c1 = 0; }
+static inline void icu_uart2_power_down() { ICU_PERI_CLK_PWD_SET(uart2, 1); }
 
-static inline void icu_i2c1_power_down() { hw_icu->peri_clk_pwd.i2c1 = 1; }
+static inline void icu_i2c1_power_up() { ICU_PERI_CLK_PWD_SET(i2c1, 0); }
 
-static inline void icu_i2c2_power_up() { hw_icu->peri_clk_pwd.i2c2 = 0; }
+static inline void icu_i2c1_power_down() { ICU_PERI_CLK_PWD_SET(i2c1, 1); }
 
-static inline void icu_i2c2_power_down() { hw_icu->peri_clk_pwd.i2c2 = 1; }
+static inline void icu_i2c2_power_up() { ICU_PERI_CLK_PWD_SET(i2c2, 0); }
 
-static inline void icu_jpeg_power_up() { hw_icu->peri_clk_pwd.jpeg_encoder = 0; }
+static inline void icu_i2c2_power_down() { ICU_PERI_CLK_PWD_SET(i2c2, 1); }
 
-static inline void icu_jpeg_power_down() { hw_icu->peri_clk_pwd.jpeg_encoder = 1; }
+static inline void icu_jpeg_power_up() { ICU_PERI_CLK_PWD_SET(jpeg_encoder, 0); }
+
+static inline void icu_jpeg_power_down() { ICU_PERI_CLK_PWD_SET(jpeg_encoder, 1); }
 
 #ifdef __cplusplus
 }
