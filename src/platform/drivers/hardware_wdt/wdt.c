@@ -20,9 +20,9 @@ void wdt_ping(void) { wdt_reload(hw_wdt->ctrl.period); }
 
 void wdt_set(uint16_t period) { wdt_reload(period); }
 
-void wdt_up(void) { hw_icu->peri_clk_pwd.arm_wdt = 0; }
+void wdt_up(void) { ICU_PERI_CLK_PWD_SET(arm_wdt, 0); }
 
-void wdt_down(void) { hw_icu->peri_clk_pwd.arm_wdt = 1; }
+void wdt_down(void) { ICU_PERI_CLK_PWD_SET(arm_wdt, 1); }
 
 int wdt_is_active(void) { return hw_icu->peri_clk_pwd.arm_wdt == 0; }
 

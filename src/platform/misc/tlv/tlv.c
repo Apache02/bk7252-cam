@@ -14,7 +14,7 @@ int tlv_read_header(tlv_read_fn read, void *read_ctx, uint32_t start, uint32_t b
     if (read_u32le(header) != TLV_MAGIC) return TLV_ERR_NO_MAGIC;
 
     uint32_t total_len = read_u32le(header + 4);
-    if (total_len > bound) return TLV_ERR_TOO_LARGE;
+    if (bound < TLV_FILE_HEADER_SIZE || total_len > bound - TLV_FILE_HEADER_SIZE) return TLV_ERR_TOO_LARGE;
 
     if (total_len_out) *total_len_out = total_len;
     return TLV_OK;
@@ -26,6 +26,7 @@ static int walk_range(tlv_read_fn read, void *read_ctx, uint32_t start, uint32_t
 
     while (addr < end) {
         uint8_t header[TLV_ENTRY_HEADER_SIZE];
+        if (end - addr < TLV_ENTRY_HEADER_SIZE) return TLV_ERR_TOO_LARGE;
         if (read(read_ctx, addr, header, TLV_ENTRY_HEADER_SIZE) != 0) return TLV_ERR_READ;
 
         tlv_entry_t entry;
@@ -34,7 +35,7 @@ static int walk_range(tlv_read_fn read, void *read_ctx, uint32_t start, uint32_t
         entry.payload_offset = addr + TLV_ENTRY_HEADER_SIZE;
         entry.depth          = depth;
 
-        if (entry.payload_offset + entry.len > end) return TLV_ERR_TOO_LARGE;
+        if (entry.len > end - entry.payload_offset) return TLV_ERR_TOO_LARGE;
 
         visit(&entry, visit_ctx);
 
