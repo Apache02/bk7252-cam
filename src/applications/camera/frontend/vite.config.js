@@ -13,6 +13,7 @@ const response_settings = {
     sta_enabled: false,
     led_enabled: true,
     telnet_enabled: true,
+    stream_fps: 0,
 }
 
 const response_system = {
