@@ -16,6 +16,9 @@ The video is also served over RTSP at `rtsp://<camera address>/`, carried over T
 example `ffplay rtsp://192.168.4.1/`. Several viewers can watch at the same time, for example a
 browser and a player, but only one of them over RTSP.
 
+With **Microphone Enabled** on the Settings tab the RTSP stream also has sound. It is off by default. The
+stream has no password, so anyone on the network can listen while it is on.
+
 ---
 
 ## What you need

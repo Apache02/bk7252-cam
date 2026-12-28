@@ -19,6 +19,7 @@ constexpr uint16_t sta_enabled    = 7;
 constexpr uint16_t led_enabled    = 8;
 constexpr uint16_t telnet_enabled = 9;
 constexpr uint16_t name           = 10;
+constexpr uint16_t mic_enabled    = 12;
 } // namespace key
 
 static constexpr Config k_defaults = {
@@ -32,6 +33,7 @@ static constexpr Config k_defaults = {
     .sta_enabled    = false,
     .led_enabled    = true,
     .telnet_enabled = true,
+    .mic_enabled    = false,
 };
 
 Config g_config = k_defaults;
@@ -83,6 +85,7 @@ void config_load() {
 
     flash_kv_get_bool(key::telnet_enabled, &g_config.telnet_enabled);
     flash_kv_get_bool(key::led_enabled, &g_config.led_enabled);
+    flash_kv_get_bool(key::mic_enabled, &g_config.mic_enabled);
 }
 
 int config_save() {
@@ -107,6 +110,7 @@ int config_save() {
 
     keep(flash_kv_set_bool(key::telnet_enabled, g_config.telnet_enabled));
     keep(flash_kv_set_bool(key::led_enabled, g_config.led_enabled));
+    keep(flash_kv_set_bool(key::mic_enabled, g_config.mic_enabled));
 
     return first_error;
 }

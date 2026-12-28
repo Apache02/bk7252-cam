@@ -289,6 +289,8 @@ int camera_source_acquire(const int id, const uint8_t **frame, uint32_t *seq, co
     }
 }
 
+bool camera_source_timed_out(const int result) { return result == -ETIMEDOUT; }
+
 void camera_source_release(const int id) {
     taskENTER_CRITICAL();
     Slot &slot = g_slots[id];
