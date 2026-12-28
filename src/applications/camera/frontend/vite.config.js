@@ -28,6 +28,7 @@ const response_system = {
     rssi: -48,
     sta_channel: 6,
     ap_channel: null,
+    battery_mv: 3900,
 }
 
 const started = Date.now()

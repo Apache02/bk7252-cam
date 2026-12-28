@@ -14,6 +14,7 @@
 #include "device/camera.h"
 #include "device/soft_rtc.h"
 
+#include "app/battery.h"
 #include "app/camera_source.h"
 #include "app/config.h"
 #include "app/config_json.h"
@@ -257,14 +258,16 @@ static void serve_system_info(__unused const http_request_t *request, http_respo
     uint8_t    sta_channel = 0;
     const bool joined      = wifi_sta_get_signal(&rssi, &sta_channel);
     const bool ap_up       = wifi_ap_is_up();
+    const int  battery_mv  = battery_read_mv();
 
-    char buf[320];
+    char buf[352];
     snprintf(buf, sizeof(buf),
              "{\"version\": \"%s\", \"board\": \"%s\", \"uptime_s\": %lu, \"free_heap\": %lu, \"network\": %s, "
-             "\"rssi\": %s, \"sta_channel\": %s, \"ap_channel\": %s}",
+             "\"rssi\": %s, \"sta_channel\": %s, \"ap_channel\": %s, \"battery_mv\": %s}",
              get_version(), get_board_name(), static_cast<unsigned long>(rtc_get_uptime()),
              static_cast<unsigned long>(xPortGetFreeHeapSize()), network, number_or_null(joined, rssi).text,
-             number_or_null(joined, sta_channel).text, number_or_null(ap_up, g_config.ap_channel).text);
+             number_or_null(joined, sta_channel).text, number_or_null(ap_up, g_config.ap_channel).text,
+             number_or_null(battery_mv >= 0, battery_mv).text);
 
     http_response_set_content_type(response, "application/json");
     http_respond_string(response, buf);
