@@ -18,6 +18,7 @@
 #include "app/config.h"
 #include "app/config_json.h"
 #include "app/onvif.h"
+#include "app/ota.h"
 #include "app/main_task.h"
 #include "app/version.h"
 #include "hardware/wdt.h"
@@ -164,6 +165,11 @@ static void serve_settings_get(__unused const http_request_t *request, http_resp
 
 // Replaces g_config with the body, stores it, and tells the main task.
 static void serve_settings_post(const http_request_t *request, http_response_t *response, __unused void *user) {
+    if (ota_active()) {
+        respond_error(response, 503, "a firmware update is running");
+        return;
+    }
+
     const uint32_t length = request->content_length;
     if (length == 0) {
         respond_error(response, 400, "empty body");
@@ -347,6 +353,11 @@ static void set_config(const Config &config) {
 // On success it stores the station config, answers with the new address, and only then takes the
 // access point down. On failure the old config comes back and nothing is stored.
 static void serve_setup(const http_request_t *request, http_response_t *response, __unused void *user) {
+    if (ota_active()) {
+        respond_error(response, 503, "a firmware update is running");
+        return;
+    }
+
     const uint32_t length = request->content_length;
     if (length == 0) {
         respond_error(response, 400, "empty body");
@@ -507,6 +518,7 @@ void camera_web_start() {
         {"POST", "/setup", serve_setup, nullptr},
         {"POST", "/reboot", serve_system_reboot, nullptr},
         {"POST", "/reset", serve_system_reset, nullptr},
+        {"PUT", "/ota", ota_service, nullptr},
 #ifdef CAMERA_I2C
         // camera stream
         {"GET", "/stream", serve_stream, nullptr},

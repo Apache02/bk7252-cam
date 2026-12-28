@@ -10,7 +10,7 @@ Connect to it and open <http://192.168.4.1/> in a browser. The page has three ta
   it should join (on/off, name and password), the telnet console and the LED. The camera's MAC
   address is shown here.
 - **Camera** — live video.
-- **System** — firmware version, reboot, reset the settings.
+- **System** — firmware version, reboot, reset the settings, firmware update.
 
 The video is also served over RTSP at `rtsp://<camera address>/`, carried over TCP or UDP, for
 example `ffplay rtsp://192.168.4.1/`. Several viewers can watch at the same time, for example a
@@ -69,6 +69,20 @@ tools/flasher/uartprogram --port <port> --segment app camera-<board>-<version>_c
 
 **3. Open the camera's Wi-Fi network** `Beken-xxxxxx` and go to <http://192.168.4.1/>. The video is
 on the **Camera** tab.
+
+### Updating over Wi-Fi
+
+`A9_CUS2` can also be updated from the **System** tab while it has its factory bootloader. The file is a
+`.rbl` package, made from the `camera.bin` of your own [build](docs/development.md#build), not from the
+`_crc.bin` image:
+
+```sh
+pip install pycryptodome
+tools/ota_pack.py build/src/applications/camera/camera.bin
+```
+
+The first installation still needs the UART. There is no password: anyone connected to the camera's network
+can update it. Details are in [`docs/vendor_ota.md`](docs/vendor_ota.md).
 
 ### Going back to the factory firmware
 

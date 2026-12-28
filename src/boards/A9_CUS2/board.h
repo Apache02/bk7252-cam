@@ -16,6 +16,10 @@
 #define KEY_PWR_PIN             (5)
 #define KEY_MODE_PIN            (13)
 
+// Raw flash offset. The RF calibration of this unit begins here, inside the bootloader's `download` partition, so a
+// firmware update has to end before it.
+#define OTA_DOWNLOAD_END (0x1FD000)
+
 // The stock firmware turns on both P2 and VDDRAM, so both are used here.
 #define CAMERA_POWER_METHOD      "GPIO_UP"
 #define CAMERA_POWER_GPIO_PIN    (2)
