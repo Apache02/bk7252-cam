@@ -8,7 +8,7 @@ Connect to it and open <http://192.168.4.1/> in a browser. The page has three ta
 
 - **Settings** (opens first) — the camera name, its own network (on/off and name), the Wi-Fi network
   it should join (on/off, name and password), the telnet console and the LED. The camera's MAC
-  address is shown here.
+  address is shown here. The frame rate of the web stream can be limited (0, the default, is no limit).
 - **Camera** — live video.
 - **System** — firmware version, reboot, reset the settings.
 
