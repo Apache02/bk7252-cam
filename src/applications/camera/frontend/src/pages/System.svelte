@@ -38,7 +38,7 @@
         rebootMessage = null;
         try {
             const response = await fetch("/reboot", {
-                method: "POST",
+                method: "PUT",
                 headers: {"Content-Type": "application/json"},
                 body: JSON.stringify({}),
             });
@@ -59,7 +59,7 @@
         resetMessage = null;
         try {
             const response = await fetch("/reset", {
-                method: "POST",
+                method: "PUT",
                 headers: {"Content-Type": "application/json"},
                 body: JSON.stringify({}),
             });

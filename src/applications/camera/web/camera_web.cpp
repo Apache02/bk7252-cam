@@ -163,7 +163,7 @@ static void serve_settings_get(__unused const http_request_t *request, http_resp
 }
 
 // Replaces g_config with the body, stores it, and tells the main task.
-static void serve_settings_post(const http_request_t *request, http_response_t *response, __unused void *user) {
+static void serve_settings_put(const http_request_t *request, http_response_t *response, __unused void *user) {
     const uint32_t length = request->content_length;
     if (length == 0) {
         respond_error(response, 400, "empty body");
@@ -501,12 +501,14 @@ void camera_web_start() {
         {"GET", "/join", serve_app, nullptr},
         // api
         {"GET", "/settings.json", serve_settings_get, nullptr},
-        {"POST", "/settings", serve_settings_post, nullptr},
+        // What changes the camera takes PUT: a browser lets any web page send a POST here, but asks the camera before a
+        // PUT from another site, and the camera does not allow it.
+        {"PUT", "/settings", serve_settings_put, nullptr},
         {"GET", "/system.json", serve_system_info, nullptr},
         {"GET", "/scan.json", serve_scan, nullptr},
-        {"POST", "/setup", serve_setup, nullptr},
-        {"POST", "/reboot", serve_system_reboot, nullptr},
-        {"POST", "/reset", serve_system_reset, nullptr},
+        {"PUT", "/setup", serve_setup, nullptr},
+        {"PUT", "/reboot", serve_system_reboot, nullptr},
+        {"PUT", "/reset", serve_system_reset, nullptr},
 #ifdef CAMERA_I2C
         // camera stream
         {"GET", "/stream", serve_stream, nullptr},
