@@ -98,7 +98,7 @@ const mockDevice = () => ({
         })
 
         server.middlewares.use("/settings", (req, res, next) => {
-            if (req.method !== "POST") return next()
+            if (req.method !== "PUT") return next()
 
             let body = ""
             req.on("data", (chunk) => body += chunk)
@@ -121,18 +121,22 @@ const mockDevice = () => ({
         })
 
         server.middlewares.use("/setup", (req, res, next) => {
-            if (req.method !== "POST") return next()
+            if (req.method !== "PUT") return next()
 
             res.setHeader("Content-Type", "application/json")
             setTimeout(() => res.end(JSON.stringify({success: true, network: response_system.network})), 1500)
         })
 
-        server.middlewares.use("/reboot", (req, res) => {
+        server.middlewares.use("/reboot", (req, res, next) => {
+            if (req.method !== "PUT") return next()
+
             res.setHeader("Content-Type", "application/json")
             res.end(JSON.stringify({success: Math.random() > 0.5}))
         })
 
-        server.middlewares.use("/reset", (req, res) => {
+        server.middlewares.use("/reset", (req, res, next) => {
+            if (req.method !== "PUT") return next()
+
             res.setHeader("Content-Type", "application/json")
             res.end(JSON.stringify({success: Math.random() > 0.5}))
         })
