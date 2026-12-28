@@ -65,6 +65,7 @@ void config_load() {
         memcpy(g_config.mac, mac, sizeof(mac));
     } else {
         generate_mac(g_config.mac);
+        flash_unprotect();
         const int err = flash_kv_set(key::mac, g_config.mac, sizeof(g_config.mac));
         if (err) printf("[config] the new mac is not stored: %d\r\n", err);
     }

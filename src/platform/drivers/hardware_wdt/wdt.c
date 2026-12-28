@@ -2,6 +2,12 @@
 #include "hardware/icu.h"
 #include "soc/wdt.h"
 #include <stdbool.h>
+#include "board.h"
+
+#ifdef BOARD_OUTPUT_LOW_PINS
+#include "hardware/gpio.h"
+#include "platform/cpu.h"
+#endif
 
 // Every reload writes the period too, so it has to be supplied each time. ctrl reads the
 // period back, so no copy is kept.
@@ -27,6 +33,14 @@ void wdt_down(void) { hw_icu->peri_clk_pwd.arm_wdt = 1; }
 int wdt_is_active(void) { return hw_icu->peri_clk_pwd.arm_wdt == 0; }
 
 __dead2 void wdt_reboot(uint16_t delay) {
+#ifdef BOARD_OUTPUT_LOW_PINS
+    // Motor coils, amplifier and LEDs must not stay on until the reset. Interrupts stay off, so no task turns one
+    // on again.
+    portDisableInt();
+    static const gpio_num_t low_pins[] = BOARD_OUTPUT_LOW_PINS;
+    // The configuration write also clears the output level.
+    for (unsigned i = 0; i < sizeof(low_pins) / sizeof(low_pins[0]); i++) gpio_config(low_pins[i], GPIO_OUT);
+#endif
     wdt_set(delay);
     wdt_up();
     while (true);

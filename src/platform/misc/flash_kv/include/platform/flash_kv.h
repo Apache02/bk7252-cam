@@ -4,9 +4,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#include "board.h"
 
-// The sector the store lives in.
+// The sector the store lives in. A board can set another one in board.h.
+#ifndef FLASH_KV_ADDR
 #define FLASH_KV_ADDR 0x1FF000u
+#endif
 #define FLASH_KV_SIZE 4096u
 
 #define FLASH_KV_MAX_VALUE_LEN 256
