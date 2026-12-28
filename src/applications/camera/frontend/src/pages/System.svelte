@@ -83,6 +83,9 @@
         <div>Board: {board}</div>
         <div>Uptime: {formatUptime(info.uptime_s)}</div>
         <div>Free memory: {(info.free_heap / 1024).toFixed(1)} KiB</div>
+        {#if info.battery_mv != null}
+            <div>Battery: {(info.battery_mv / 1000).toFixed(2)} V</div>
+        {/if}
     </div>
 {/if}
 

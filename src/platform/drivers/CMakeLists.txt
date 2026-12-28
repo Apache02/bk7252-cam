@@ -19,4 +19,5 @@ add_subdirectory(hardware_security)
 add_subdirectory(hardware_gdma)
 add_subdirectory(hardware_jpeg)
 add_subdirectory(hardware_i2c)
+add_subdirectory(hardware_saradc)
 
