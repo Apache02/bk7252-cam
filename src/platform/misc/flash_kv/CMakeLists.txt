@@ -15,4 +15,5 @@ target_link_libraries(
         platform_flash_kv INTERFACE
         hardware_flash
         utils_crc
+        board_config
 )
