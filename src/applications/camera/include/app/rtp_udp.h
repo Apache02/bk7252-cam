@@ -8,8 +8,9 @@
 struct udp_pcb;
 struct pbuf;
 
-// The fixed pair of server ports: there is one RTSP session at a time.
-constexpr uint16_t RTP_UDP_SERVER_PORT = 6970; // and 6971 for RTCP
+// The fixed pairs of server ports: there is one RTSP session at a time.
+constexpr uint16_t RTP_UDP_VIDEO_PORT = 6970; // and 6971 for RTCP
+constexpr uint16_t RTP_UDP_AUDIO_PORT = 6972; // and 6973 for RTCP
 
 // RTP and RTCP over UDP to one client. The packets go through lwIP's raw API, each one copied into a pbuf of
 // its own: the Wi-Fi driver sends a pbuf after lwIP has returned, so a buffer the caller reuses cannot be
@@ -25,8 +26,8 @@ struct RtpUdp {
     TickType_t last_rtcp; // private: read it with rtp_udp_last_heard()
 };
 
-// Binds the server ports and aims at the client's ports. Returns false when the ports could not be had.
-bool rtp_udp_open(RtpUdp &link, uint32_t peer, uint16_t rtp_port, uint16_t rtcp_port);
+// Binds `server_port` and the one after it, and aims at the client's ports. Returns false when a port could not be had.
+bool rtp_udp_open(RtpUdp &link, uint16_t server_port, uint32_t peer, uint16_t rtp_port, uint16_t rtcp_port);
 
 // Sends one packet. Waits while the driver holds too many earlier ones. Returns false when the packet could
 // not be sent for long enough that the link is no use.

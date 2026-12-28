@@ -20,6 +20,7 @@ struct Config {
     // other
     bool    led_enabled;
     bool    telnet_enabled;
+    bool    mic_enabled; // sound in the RTSP stream
 };
 
 extern Config g_config;

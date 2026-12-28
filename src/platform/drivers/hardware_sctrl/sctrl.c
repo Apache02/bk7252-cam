@@ -179,6 +179,15 @@ void sctrl_vddram_disable() {
     sctrl_block_enable_clear(bits.v);
 }
 
+void sctrl_audio_block_enable(const bool enable) {
+    typeof(hw_sctrl->block_enable) bits = {.audio_pll = 1, .audio = 1};
+    if (enable) {
+        sctrl_block_enable_set(bits.v);
+    } else {
+        sctrl_block_enable_clear(bits.v);
+    }
+}
+
 // The DPLL-unlock latch lives in GPIO extra_int_cfg, not in the ICU: clearing
 // the ICU status alone leaves it asserted and the FIQ re-fires forever. This
 // handler exists to acknowledge it.

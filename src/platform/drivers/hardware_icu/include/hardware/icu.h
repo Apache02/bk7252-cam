@@ -86,6 +86,10 @@ static inline void icu_jpeg_power_up() { hw_icu->peri_clk_pwd.jpeg_encoder = 0; 
 
 static inline void icu_jpeg_power_down() { hw_icu->peri_clk_pwd.jpeg_encoder = 1; }
 
+static inline void icu_audio_power_up() { hw_icu->peri_clk_pwd.audio = 0; }
+
+static inline void icu_audio_power_down() { hw_icu->peri_clk_pwd.audio = 1; }
+
 #ifdef __cplusplus
 }
 #endif

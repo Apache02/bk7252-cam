@@ -137,6 +137,15 @@
             </div>
         </div>
 
+        <div class="group">
+            <div class="input">
+                <label class="checkbox">
+                    <input type="checkbox" bind:checked={data.mic_enabled}/>
+                    Microphone Enabled (sound in the RTSP stream, for everyone on the network)
+                </label>
+            </div>
+        </div>
+
         <div class="controls">
             <button type="submit" disabled={saving}>Save</button>
             {#if saveMessage}
