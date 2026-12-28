@@ -10,6 +10,7 @@ add_executable(
         status_led.cpp
         camera_source.cpp
         onvif.cpp
+        ota.cpp
         rtp_jpeg.cpp
         rtp_udp.cpp
         rtsp_server.cpp

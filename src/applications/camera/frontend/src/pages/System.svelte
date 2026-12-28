@@ -7,6 +7,9 @@
     let info = null;
     let rebootMessage = null;
     let resetMessage = null;
+    let updateFile = null;
+    let updateMessage = null;
+    let updating = false;
 
     const load = async () => {
         try {
@@ -75,6 +78,20 @@
             resetMessage = `Error: ${err.message}`;
         }
     };
+    const handleUpdate = async () => {
+        if (!confirm("Update the firmware? Keep the camera powered.")) return;
+
+        updating = true;
+        updateMessage = "Uploading...";
+        try {
+            const response = await fetch("/ota", {method: "PUT", body: updateFile[0]});
+            updateMessage = await response.text();
+        } catch (err) {
+            console.error(err.message);
+            updateMessage = `Error: ${err.message}`;
+        }
+        updating = false;
+    };
 </script>
 
 {#if version}
@@ -112,6 +129,15 @@
     <button on:click={handleReset}>Reset</button>
     {#if resetMessage}
         <span>{resetMessage}</span>
+    {/if}
+</div>
+
+<div class="group">
+    <h4>Firmware update (.rbl)</h4>
+    <input type="file" accept=".rbl" bind:files={updateFile}>
+    <button on:click={handleUpdate} disabled={updating || !updateFile || !updateFile.length}>Update</button>
+    {#if updateMessage}
+        <span>{updateMessage}</span>
     {/if}
 </div>
 

@@ -1,11 +1,14 @@
 #include "app/config.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "hardware/flash.h"
 #include "hardware/random.h"
 #include "platform/flash_kv.h"
+
+#include "app/ota.h"
 
 // Stored keys. The numbers are persistent: never reuse or renumber one.
 namespace key {
@@ -86,6 +89,8 @@ void config_load() {
 }
 
 int config_save() {
+    if (ota_active()) return -EBUSY;
+
     int first_error = 0;
 
     // Every field is tried even after a failure.
@@ -112,6 +117,8 @@ int config_save() {
 }
 
 int config_reset() {
+    if (ota_active()) return -EBUSY;
+
     uint8_t mac[6];
     memcpy(mac, g_config.mac, sizeof(mac));
 

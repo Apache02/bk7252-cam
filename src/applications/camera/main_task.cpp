@@ -10,6 +10,7 @@
 #include "app/camera_web.h"
 #include "app/config.h"
 #include "app/onvif.h"
+#include "app/ota.h"
 #include "app/rtsp_server.h"
 #include "Service.h"
 #include "net.h"
@@ -54,6 +55,7 @@ static void bring_up() {
     // Starts the tcpip thread; it has to run before any interface is created.
     net_init();
 
+    ota_discard_stale();
     config_load();
 
     sctrl_dpll_int_open();

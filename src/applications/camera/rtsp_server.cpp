@@ -413,7 +413,11 @@ void stream_frames(Session &s) {
 
     // While paused only the client is listened to, with a wait instead of a frame to pace the loop.
     while (pump_input(s, s.paused)) {
-        if (s.paused) continue;
+        if (s.paused) {
+            // A paused session waits for no frame, so it would keep a firmware update from starting.
+            if (camera_source_suspended()) break;
+            continue;
+        }
 
         const uint8_t *frame;
         const int      size = camera_source_acquire(s.viewer, &frame, &seq, seq == 0 ? FIRST_FRAME_MS : FRAME_WAIT_MS);
