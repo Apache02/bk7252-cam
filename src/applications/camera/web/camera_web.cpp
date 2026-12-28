@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "FreeRTOS.h"
 #include "task.h"
@@ -17,6 +18,7 @@
 #include "app/camera_source.h"
 #include "app/config.h"
 #include "app/config_json.h"
+#include "app/ir_led.h"
 #include "app/onvif.h"
 #include "app/main_task.h"
 #include "app/version.h"
@@ -298,6 +300,25 @@ static QuotedText quoted_or_null(const char *value) {
     return out;
 }
 
+#ifdef FLASHLIGHT_PIN
+#define IR_STATE (ir_led_is_on() ? "true" : "false")
+
+// PUT /ir?on=1 or /ir?on=0
+static void serve_ir(const http_request_t *request, http_response_t *response, __unused void *user) {
+    const bool on = strcmp(request->query, "on=1") == 0;
+    if (!on && strcmp(request->query, "on=0") != 0) {
+        respond_error(response, 400, "on=0 or on=1 expected");
+        return;
+    }
+    ir_led_set(on);
+
+    http_response_set_content_type(response, "application/json");
+    http_respond_string(response, on ? "{\"ir\": true}" : "{\"ir\": false}");
+}
+#else
+#define IR_STATE "null"
+#endif // FLASHLIGHT_PIN
+
 // Who holds the camera and how the stream goes. The counts are since the camera was opened.
 static void serve_stats(__unused const http_request_t *request, http_response_t *response, __unused void *user) {
     ViewerInfo   viewers[CAMERA_VIEWERS_MAX];
@@ -311,9 +332,9 @@ static void serve_stats(__unused const http_request_t *request, http_response_t 
     char   buf[640];
     size_t used = static_cast<size_t>(
         snprintf(buf, sizeof(buf),
-                 "{\"sensor\": %s, \"running\": %s, \"camera_frames\": %lu, \"camera_lost\": %lu, "
+                 "{\"sensor\": %s, \"running\": %s, \"ir\": %s, \"camera_frames\": %lu, \"camera_lost\": %lu, "
                  "\"frame_bytes\": %lu, \"viewers\": [",
-                 quoted_or_null(camera_source_sensor()).text, running ? "true" : "false",
+                 quoted_or_null(camera_source_sensor()).text, running ? "true" : "false", IR_STATE,
                  static_cast<unsigned long>(stats.frames), static_cast<unsigned long>(stats.frames_lost),
                  static_cast<unsigned long>(stats.last_frame_bytes)));
 
@@ -512,6 +533,10 @@ void camera_web_start() {
         {"GET", "/stream", serve_stream, nullptr},
         {"GET", "/stats.json", serve_stats, nullptr},
         {"GET", "/snapshot.jpg", serve_snapshot, nullptr},
+#ifdef FLASHLIGHT_PIN
+        // A PUT, because a browser lets any web page send a POST here.
+        {"PUT", "/ir", serve_ir, nullptr},
+#endif
         // onvif
         {"POST", "/onvif/device_service", onvif_service, nullptr},
         {"POST", "/onvif/media_service", onvif_service, nullptr},

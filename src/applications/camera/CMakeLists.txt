@@ -8,6 +8,7 @@ add_executable(
         telnet_console.cpp
         keys.cpp
         status_led.cpp
+        ir_led.cpp
         camera_source.cpp
         onvif.cpp
         rtp_jpeg.cpp

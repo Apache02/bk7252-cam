@@ -36,6 +36,8 @@ const started = Date.now()
 const phase = () => Math.floor((Date.now() - started) / 20000) % 4
 const streamFails = () => phase() === 3
 
+let ir = false
+
 const response_stats = () => {
     const elapsed_ms = Date.now() - started
     const viewers = [{viewer: 'web', peer: '127.0.0.1', elapsed_ms, frames: Math.floor(elapsed_ms / 100)}]
@@ -46,6 +48,7 @@ const response_stats = () => {
     return {
         sensor: 'hi704',
         running: true,
+        ir,
         camera_frames: Math.floor(elapsed_ms / 100),
         camera_lost: 0,
         frame_bytes: 38000 + Math.floor(Math.random() * 6000),
@@ -90,6 +93,14 @@ const mockDevice = () => ({
         server.middlewares.use("/stats.json", (req, res) => {
             res.setHeader("Content-Type", "application/json")
             res.end(JSON.stringify(response_stats()))
+        })
+
+        server.middlewares.use("/ir", (req, res, next) => {
+            if (req.method !== "PUT") return next()
+
+            ir = req.url.endsWith("on=1")
+            res.setHeader("Content-Type", "application/json")
+            res.end(JSON.stringify({ir}))
         })
 
         server.middlewares.use("/settings.json", (req, res) => {
